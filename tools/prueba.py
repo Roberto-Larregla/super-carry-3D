@@ -14,6 +14,8 @@ async def main(dev):
         pg.on("pageerror", lambda e: errs.append('[pageerror] ' + str(e)[:400]))
         await pg.goto(URL_DOC); await pg.wait_for_timeout(3000)
         async def shot(n): await pg.screenshot(path=str(ROOT / "shots" / f"ui_{dev}_{n}.png"))
+        asoma = await pg.evaluate("window.__viewer.debugPoke()")   # piezas de adentro que atraviesan la cara delantera
+        print('OK   nada de adentro asoma por la cara delantera' if not asoma else f'MAL  asoman por la cara delantera: {asoma}')
         tap = (lambda sel: pg.tap(sel)) if dev == 'm' else (lambda sel: pg.click(sel))
         # sistema frenos
         if dev == 'm': await tap('#tabbar [data-tab=sistemas]'); await pg.wait_for_timeout(500)

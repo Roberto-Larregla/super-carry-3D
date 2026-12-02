@@ -7,14 +7,14 @@
 // Las ampolletas son las de la carrocería (body3d.js): las enciende esta vista según la simulación (elecsim.js), que
 // corre siempre: lo que se deja encendido aquí sigue encendido en las demás vistas y descarga la batería.
 import * as THREE from 'three';
-import { BODY } from './body3d.js';
+import { BODY, WIPER_Y } from './body3d.js';
 import { elecInit, elecStep, elecSolve, crankAt, startCheck, FUSES } from './elecsim.js';
 
 const FB = new THREE.Vector3(0.405, 0.82, -0.52);          // caja de fusibles (foto)
 const KEYP = new THREE.Vector3(0.322, 0.958, -0.277);      // chapa, en el costado derecho de la cubierta de la columna
 const FLASH = new THREE.Vector3(0.44, 0.875, -0.43);       // destellador (est.)
 const HORN = new THREE.Vector3(0.615, 0.525, 0.27);        // bocina, tras el parachoques (est.)
-const WMOT = new THREE.Vector3(0.6, 1.07, -0.2);           // motor del limpiaparabrisas (est.)
+const WMOT = new THREE.Vector3(0.548, 1.085, -0.15);      // motor del limpiaparabrisas (est.): detrás de la cara, sobre el tablero
 const RADIO = new THREE.Vector3(0.3605, 0.972, -0.03);     // frente de la radio (consola, foto)
 const SPK = [new THREE.Vector3(0.2, 0.62, -0.632), new THREE.Vector3(0.2, 0.62, 0.632)];   // parlantes en las puertas (foto)
 const ANT0 = new THREE.Vector3(0.556, 1.21, -0.668), ANT1 = new THREE.Vector3(0.07, 2.03, -0.725);   // antena (foto)
@@ -67,7 +67,11 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
   A('bocina', rbox(0.004, 0.05, 0.016, 0.002), 'steel', { parent: hg, ex: null, p: [-0.02, 0.03, 0] });
   A('limpiaparabrisas', cylZ(0.03, 0.07, 18), 'dark', { p: WMOT.toArray() });
   A('limpiaparabrisas', rbox(0.05, 0.05, 0.04, 0.008), 'alu', { p: [WMOT.x, WMOT.y, WMOT.z + 0.05] });
-  for (const zp of [0, -0.48]) A('limpiaparabrisas', tube([[WMOT.x, WMOT.y + 0.02, WMOT.z + 0.06], [0.585, 1.12, (WMOT.z + zp) / 2], [0.585, 1.14, zp]], 0.004), 'steel');   // varillaje a los pivotes
+  for (const zp of [0, -0.48]) {   // varillaje a los ejes de los pivotes, que cruzan el cubretablero hasta los brazos
+    const sh0 = BD.facePt(WIPER_Y, zp, -0.032).p, sh1 = BD.facePt(WIPER_Y, zp, -0.004).p;
+    A('limpiaparabrisas', tube([[WMOT.x, WMOT.y + 0.02, WMOT.z + 0.06], [sh0.x - 0.004, sh0.y - 0.012, (WMOT.z + zp) / 2], sh0.toArray()], 0.004), 'steel');
+    A('limpiaparabrisas', tube([sh0.toArray(), sh1.toArray()], 0.006), 'steel');
+  }
   // ════════ RADIO SONY MEX-N4150BT (1 DIN, foto) Y PARLANTES JBL EN LAS PUERTAS ════════
   A('radio', rbox(0.16, 0.05, 0.178, 0.004), 'dark', { p: [RADIO.x + 0.083, RADIO.y, RADIO.z] });
   const knob = dyn(A('radio', cylX(0.016, 0.012, 24), 'chrome', { p: [RADIO.x - 0.007, RADIO.y - 0.004, RADIO.z - 0.066] }));   // perilla del volumen

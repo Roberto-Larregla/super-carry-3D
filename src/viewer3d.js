@@ -807,6 +807,21 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     debugCam(v) { animateCam(new THREE.Vector3(v[0], v[1], v[2]), new THREE.Vector3(v[3], v[4], v[5]), 0); },
     debugLoop() { return { d: +camera.position.distanceTo(controls.target).toFixed(4), p: camera.position.toArray().map(v => +v.toFixed(4)), tween: !!tween, raf: !!raf, running: state.running, brk: BR.state.seq, pedalF: BR.state.pedalF, heat: BR.state.heat, v: BR.state.v }; },
     debugBox(id) { const b = W.partBoxes[id]; return b ? [b.min.toArray(), b.max.toArray()] : null; },
+    debugHide(parts = [], lines = true) { const set = new Set(parts); W.meshes.forEach(m => { if (set.has(m.userData.part)) m.visible = false; }); VAN.body.seams.visible = lines; requestRender(); },   // pruebas: esconde piezas y juntas
+    debugPoke(tol = 0.0005) {   // pruebas: piezas de adentro que asoman por la cara delantera (|z| < 0,56 m, alto 0,6–1,17 m)
+      const out = {}, v = new THREE.Vector3(), fp = VAN.body.facePt;
+      W.meshes.forEach(m => {
+        if (!m.visible || (m.userData.body && m.userData.body !== 'int')) return;   // la carrocería por fuera no cuenta; los forros y el tablero sí
+        const p = m.geometry.attributes.position; m.updateWorldMatrix(true, false);
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+          if (v.x < 0.5 || Math.abs(v.z) > 0.56 || v.y < 0.6 || v.y > 1.17) continue;
+          const d = v.x - fp(v.y, v.z, 0).p.x;
+          if (d > tol) { const k = m.userData.part; if (!out[k] || out[k][0] < d) out[k] = [+d.toFixed(4), +v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)]; }
+        }
+      });
+      return out;
+    },
     debugStats() { renderer.render(scene, camera); return { meshes: W.meshes.length, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
     // vista en perspectiva con la cámara estimada de una foto (pos, target, fov vertical en grados)
     debugPersp({ pos, target, fov = 44, w = 1659, h = 2212, bg = '#000000' }) {

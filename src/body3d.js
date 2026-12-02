@@ -16,6 +16,7 @@ export const BODY = {
   BUMPF: 0.765, BUMPR: -2.512,   // caras de los parachoques (largo total ≈ 3,28 m; ficha UK 3,29 m)
   R: 0.05,
 };
+export const WIPER_Y = 1.138;   // altura de los ejes de los limpiaparabrisas (foto de frente)
 const R_FRONT = 0.095, R_REAR = 0.075;   // radio de las esquinas verticales del frente y de la cola (fotos 3/4)
 export const FUEL_LID = { x: -0.40, y: 0.535, z: 1 };   // tapa de bencina (foto 3/4 del lado derecho)
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -207,7 +208,7 @@ export function buildBody(ctx) {
       if (r.f === 1) { const w = wn[r.s > 0 ? 1 : 0]; nor.push(w.x, w.y, w.z); } else nor.push(q.nx * c, q.ny * c, r.s * sn);
     }
   }
-  const idx = { paint: [], rubber: [], cowl: [] }, glassTri = [];
+  const idx = { paint: [], rubber: [] }, glassTri = [];
   for (let i = 0; i < n; i++) {
     const i2 = (i + 1) % n, tag = PROF[i2].tag;
     const openSeg = PROF[i].open && PROF[i2].open && PROF[i].open === PROF[i2].open;
@@ -220,14 +221,14 @@ export function buildBody(ctx) {
       if (openSeg) {
         if (j >= J['-b'] && j < J['+b']) { glassTri.push([i, i2, j]); continue; }
         if ((j >= J['-br'] && j < J['-b']) || (j >= J['+b'] && j < J['+br'])) dst = idx.rubber;
-      } else if (rimSeg) {
+      } else if (rimSeg || (tag === 'cowl' && PROF[i2].y > 1.16)) {   // franja negra de ~4 cm bajo el vidrio (foto de frente); más abajo el cubretablero es lata pintada
         if (j >= J['-br'] && j < J['+br']) dst = idx.rubber;
-      } else if (tag === 'cowl' && j >= J['-br'] && j < J['+br']) dst = idx.cowl;
+      }
       dst.push(a, b, c, a, c, d);
     }
   }
   { // normales suaves de toda la superficie (con el abombado), manteniendo la del costado en la fila que lo toca
-    const allI = [...idx.paint, ...idx.rubber, ...idx.cowl];
+    const allI = [...idx.paint, ...idx.rubber];
     for (const [i, i2, j] of glassTri) { const a = i * NR + j, b = i2 * NR + j, c = i2 * NR + j + 1, d = i * NR + j + 1; allI.push(a, b, c, a, c, d); }
     const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setIndex(allI); tg.computeVertexNormals();
     const nn = tg.attributes.normal.array;
@@ -241,7 +242,6 @@ export function buildBody(ctx) {
   const shellGeo = (list) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(list); return g; };
   B(shellGeo(idx.paint), 'paint', 'paint', { double: true });
   B(shellGeo(idx.rubber), 'trim', 'trim', { double: true });
-  B(shellGeo(idx.cowl), 'trim', 'trim', { double: true });
   { // vidrios del parabrisas y del portalón: misma malla, 5 mm hacia adentro
     const gp = [], gi = [];
     for (const [i, i2, j] of glassTri) {
@@ -263,6 +263,57 @@ export function buildBody(ctx) {
       B(g, kind, kind, { double: true });
     }
   }
+
+  // ════════ cara delantera: la misma malla del casco, interpolada, para pegarle marcos, ópticas, emblema y juntas ════════
+  // (la cara está abombada en planta: una pieza plana queda enterrada al centro y despegada en los bordes)
+  const FI = PROF.map((p, i) => i).filter(i => (PROF[i].tag === 'front' || PROF[i].tag === 'cowl') && PROF[i].y > 0.55);   // de abajo hacia arriba
+  const MJ = []; for (let j = J['-M']; j <= J['+M']; j++) MJ.push(j);
+  const rowAt = (i, z, out) => {   // fila i del casco en z (|z| ≤ M), `out` metros afuera por su normal
+    let a = 0; while (a < MJ.length - 2 && pos[(i * NR + MJ[a + 1]) * 3 + 2] < z) a++;
+    const ka = (i * NR + MJ[a]) * 3, kb = (i * NR + MJ[a + 1]) * 3, u = clamp((z - pos[ka + 2]) / ((pos[kb + 2] - pos[ka + 2]) || 1), 0, 1);
+    const N = V(lerp(nor[ka], nor[kb], u), lerp(nor[ka + 1], nor[kb + 1], u), lerp(nor[ka + 2], nor[kb + 2], u)).normalize();
+    const P = V(lerp(pos[ka], pos[kb], u), lerp(pos[ka + 1], pos[kb + 1], u), lerp(pos[ka + 2], pos[kb + 2], u));
+    return { y: P.y, P: P.addScaledVector(N, out), N };
+  };
+  function facePt(y, z, out = 0) {   // → { p, n }: punto (y, z) de la cara delantera, `out` metros afuera, y su normal
+    let lo = rowAt(FI[0], z, out);
+    for (let k = 1; k < FI.length; k++) {
+      const hi = rowAt(FI[k], z, out);
+      if (y <= hi.y || k === FI.length - 1) { const t = clamp((y - lo.y) / ((hi.y - lo.y) || 1), 0, 1); return { p: lo.P.lerp(hi.P, t), n: lo.N.lerp(hi.N, t).normalize() }; }
+      lo = hi;
+    }
+  }
+  // lámina delgada sobre la cara: forma (|z|, y) del lado s, `out` afuera; con canto desde `base` (salvo los bordes `open`)
+  function faceSheet(shape, s, out, kind, cat, o = {}) {
+    const { base = null, open = null, part = 'luces', len = 0.016 } = o;
+    const g = tess(new THREE.ShapeGeometry(shape, 8), len);
+    if (s > 0) flipWinding(g);
+    const p = g.attributes.position, nr = new Float32Array(p.count * 3);
+    for (let k = 0; k < p.count; k++) { const f = facePt(p.getY(k), s * p.getX(k), out); p.setXYZ(k, f.p.x, f.p.y, f.p.z); nr.set([f.n.x, f.n.y, f.n.z], k * 3); }
+    g.deleteAttribute('uv'); g.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
+    const sheet = B(g, kind, cat, { part, double: true });
+    if (base === null) return [sheet];
+    const P2 = [], N2 = [];
+    const strip = (pts, hole) => {
+      const cw = THREE.ShapeUtils.isClockWise(pts), sg = (cw ? -1 : 1) * (hole ? -1 : 1);
+      for (let k = 0; k < pts.length; k++) {
+        const a = pts[k], b = pts[(k + 1) % pts.length];
+        if (a.distanceTo(b) < 1e-6 || (open && open(a) && open(b))) continue;
+        const W = V(0, -(b.x - a.x) * sg, s * (b.y - a.y) * sg).normalize();   // hacia afuera de la pieza
+        const A0 = facePt(a.y, s * a.x, base).p, A1 = facePt(a.y, s * a.x, out).p, B0 = facePt(b.y, s * b.x, base).p, B1 = facePt(b.y, s * b.x, out).p;
+        const tri = V().subVectors(B0, A0).cross(V().subVectors(B1, A0)).dot(W) > 0 ? [A0, B0, B1, A0, B1, A1] : [A0, B1, B0, A0, A1, B1];
+        for (const v of tri) { P2.push(v.x, v.y, v.z); N2.push(W.x, W.y, W.z); }
+      }
+    };
+    const sp = shape.extractPoints(8);
+    strip(sp.shape, false); for (const h of sp.holes) strip(h, true);
+    const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); eg.setAttribute('normal', new THREE.Float32BufferAttribute(N2, 3));
+    return [sheet, B(eg, kind, cat, { part, double: true })];
+  }
+  const faceSeam = (y, z0, z1, step = 0.02) => {   // junta o pliegue horizontal que sigue el abombado
+    const m = Math.ceil((z1 - z0) / step); let prev = facePt(y, z0, 0.0015).p;
+    for (let k = 1; k <= m; k++) { const cur = facePt(y, lerp(z0, z1, k / m), 0.0015).p; seamPts.push(prev, cur); prev = cur; }
+  };
 
   // ════════ costados: superficie con ventana de la puerta y paneles estampados en relieve ════════
   const winPts = [[0.404, 1.195], [0.090, 1.617], [-0.396, 1.610], [-0.390, 1.184]];
@@ -353,9 +404,9 @@ export function buildBody(ctx) {
     for (const sz of [1, -1]) for (let y = 0.527; y < 1.10; y += 0.03) seamPts.push(V(xr, y, sz * 0.58), V(xr, Math.min(1.10, y + 0.03), sz * 0.58));
     seamPts.push(V(xr, 0.527, -0.58), V(xr, 0.527, 0.58), V(xr, 1.10, 0.58), V(xr, 1.10, 0.62), V(xr, 1.10, -0.58), V(xr, 1.10, -0.62));
     const top = 1.70, xt = xRear(top) - 0.002; seamPts.push(V(xt, top, -0.40), V(xt, top, 0.40));
-    // pliegue de la cara delantera bajo el parabrisas
-    const xc = xFront(1.09) + 0.0015; seamPts.push(V(xc, 1.09, -0.60), V(xc, 1.09, 0.60));
   }
+  // cara delantera (foto de frente): pliegue bajo el parabrisas, línea entre los focos y borde bajo de la cara
+  faceSeam(1.065, -0.57, 0.57); faceSeam(0.905, -0.303, 0.303); faceSeam(0.744, -0.57, 0.57);
   const outline = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(outlinePts), new THREE.LineBasicMaterial({ color: '#1f5f6b', transparent: true, opacity: 0.5 }));
   const seams = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(seamPts), new THREE.LineBasicMaterial({ color: '#2f6f7b', transparent: true, opacity: 0.38 }));
   body.add(outline, seams);
@@ -383,48 +434,44 @@ export function buildBody(ctx) {
   };
 
   // ════════ frente ════════
-  const lean = Math.atan(0.072);                          // la cara delantera se recuesta ~4°
   const fx = y => xFront(y);
-  const midAt = y => halfW(fx(y) - R_FRONT, y) - R_FRONT; // fin de la parte plana de la cara (antes de la esquina)
   for (const s of [1, -1]) {
-    // marco negro de los focos (medido): de |z| 0,297–0,317 hasta la esquina, alto 0,748–0,962, y la vuelta de la esquina
-    const zo = midAt(0.855), y0 = 0.748, y1 = 0.962;
-    const outer = roundedPoly([[zo, y0], [zo, y1], [0.317, y1], [0.297, y0]], [0.0, 0.0, 0.012, 0.012]);
-    const hole = rrect(0.379, 0.810, 0.573, 0.938, 0.018);
-    const bz = new THREE.ExtrudeGeometry(Object.assign(toShape(outer), { holes: [hole] }), { depth: 0.007, bevelEnabled: false, curveSegments: 6 });
-    bz.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 0, s), V(0, 1, 0), V(-s, 0, 0)));   // forma (|z|, y) → mundo (rotación pura)
-    if (s > 0) bz.translate(0.007, 0, 0);                                                  // queda entre x = 0 y x = 0,007
-    B(placeFront(bz, 0.855), 'trim', 'trim', { part: 'luces', double: true });
-    // vuelta de la esquina
-    wrapShell('front', y0, y1, s, 0.0045, 0.045, 'trim', 'trim', 'luces');          // vuelta de la esquina y 4,5 cm por el costado (foto 3/4)
-    // óptica 200×142 mm: reflector cromado, ampolleta y mica
-    const zc = s * 0.476, yc = 0.874;
-    B(rbox(0.012, 0.118, 0.182, 0.014), 'chrome', 'lamp', { part: 'luces', p: [fx(yc) + 0.004, yc, zc], r: [0, 0, lean] });
-    lamp(B(cylX(0.016, 0.02, 14), 'lamp', 'lamp', { part: 'luces', p: [fx(yc) + 0.010, yc, zc] }), 'head', s);
-    lamp(B(rbox(0.008, 0.129, 0.194, 0.018), 'lens', 'glass', { part: 'luces', p: [fx(yc) + 0.014, yc, zc], r: [0, 0, lean] }), 'head', s);
+    // marco negro de los focos (foto de frente): borde interior de |z| 0,318 arriba a 0,286 en el tercio bajo, alto 0,748–0,962;
+    // sigue el abombado de la cara 4,5 mm afuera y da la vuelta a la esquina
+    const ib = FI.filter(i => PROF[i].tag === 'front' && PROF[i].y > 0.747 && PROF[i].y < 0.963);
+    const right = ib.map(i => [MID[i], pos[(i * NR + J['+M']) * 3 + 1]]);           // columna ±M del casco: ahí sigue la vuelta
+    const yb = right[0][1], yt = right[right.length - 1][1], zo = Math.min(...right.map(r => r[0]));
+    const outer = roundedPoly([...right, [0.318, yt], [0.306, 0.910], [0.293, 0.865], [0.286, 0.815], [0.286, yb]], [...right.map(() => 0), 0.015, 0.03, 0.03, 0.03, 0.012]);
+    const hole = rrect(0.379, 0.796, 0.573, 0.928, 0.018);
+    faceSheet(Object.assign(toShape(outer), { holes: [hole] }), s, 0.0045, 'trim', 'trim', { base: 0, open: v => v.x > zo - 1e-4 });
+    wrapShell('front', 0.748, 0.962, s, 0.0045, 0.045, 'trim', 'trim', 'luces', true);   // vuelta de la esquina y 4,5 cm por el costado (foto 3/4)
+    // óptica 194×132 mm centrada en el marco (foto): reflector plateado, ampolleta, mica clara y aro cromado
+    const zc = 0.476, yc = 0.862, c = facePt(yc, s * zc, 0.0042), ang = Math.atan2(c.n.y, c.n.x);
+    const lr = (d, r) => rrect(0.379 + d, yc - 0.066 + d, 0.573 - d, yc + 0.066 - d, r);   // contorno de la óptica achicado d
+    lamp(B(cylX(0.012, 0.005, 16), 'lamp', 'lamp', { part: 'luces', p: c.p.toArray(), r: [0, 0, ang] }), 'head', s);     // primero: da la posición del foco a los cables
+    faceSheet(toShape(lr(0, 0.018)), s, 0.0012, 'alu', 'lamp');
+    faceSheet(Object.assign(toShape(lr(0.03, 0.03)), { holes: [lr(0.05, 0.02)] }), s, 0.0018, 'brushed', 'lamp');   // cubre-ampolleta
+    lamp(faceSheet(toShape(lr(0.002, 0.016)), s, 0.0075, 'lens', 'glass')[0], 'head', s);
+    faceSheet(Object.assign(toShape(lr(-0.003, 0.02)), { holes: [lr(0.007, 0.012)] }), s, 0.0088, 'brushed', 'lamp', { base: 0.0035 });
     // por dentro: la parte de atrás del foco asoma en el rincón bajo el tablero, con su cable (foto del lado copiloto)
-    const hx = fx(yc) - 0.006, hy = yc + 0.01;
-    B(rbox(0.062, 0.104, 0.165, 0.03), 'trim', 'int', { part: 'luces', p: [hx - 0.031, hy, zc] });
-    B(rbox(0.006, 0.05, 0.075, 0.012), 'dark', 'int', { part: 'luces', p: [hx - 0.062, hy - 0.01, zc + s * 0.02] });
-    B(rbox(0.02, 0.01, 0.15, 0.004), 'trim', 'int', { part: 'luces', p: [hx - 0.01, hy - 0.056, zc] });
-    for (const dz of [-0.06, 0.06]) B(cylY(0.005, 0.008, 8), 'chrome', 'int', { part: 'luces', p: [hx - 0.012, hy - 0.05, zc + dz] });
-    B(tube([[hx - 0.035, hy + 0.05, zc - s * 0.07], [hx - 0.048, hy + 0.068, zc - s * 0.01], [hx - 0.046, hy + 0.045, zc + s * 0.05], [hx - 0.02, hy - 0.02, zc + s * 0.085]], 0.0022), 'white', 'int', { part: 'luces' });
+    const hx = fx(yc) - 0.006, hy = yc + 0.01, zs = s * zc;
+    B(rbox(0.062, 0.104, 0.165, 0.03), 'trim', 'int', { part: 'luces', p: [hx - 0.031, hy, zs] });
+    B(rbox(0.006, 0.05, 0.075, 0.012), 'dark', 'int', { part: 'luces', p: [hx - 0.062, hy - 0.01, zs + s * 0.02] });
+    B(rbox(0.02, 0.01, 0.15, 0.004), 'trim', 'int', { part: 'luces', p: [hx - 0.01, hy - 0.056, zs] });
+    for (const dz of [-0.06, 0.06]) B(cylY(0.005, 0.008, 8), 'chrome', 'int', { part: 'luces', p: [hx - 0.012, hy - 0.05, zs + dz] });
+    B(tube([[hx - 0.035, hy + 0.05, zs - s * 0.07], [hx - 0.048, hy + 0.068, zs - s * 0.01], [hx - 0.046, hy + 0.045, zs + s * 0.05], [hx - 0.02, hy - 0.02, zs + s * 0.085]], 0.0022), 'white', 'int', { part: 'luces' });
   }
-  function placeFront(geo, yc) { // la forma está en x = 0; se recuesta como la cara delantera alrededor de y = yc
-    geo.translate(0, -yc, 0); geo.rotateZ(lean); geo.translate(fx(yc) - 0.002, yc, 0);
-    return geo;
-  }
-  // emblema genérico (sin logo) y plumillas
-  B(rbox(0.006, 0.05, 0.05, 0.016), 'alu', 'trim', { p: [fx(0.825) + 0.003 + bulgeOut(fx(0.825), 0.825, 0), 0.825, 0], r: [0, 0, lean] });
+  // emblema: placa lisa (sin el logo de la marca) a la altura de los focos, como en la foto de frente
+  faceSheet(toShape(rrect(-0.034, 0.821, 0.034, 0.879, 0.014)), 1, 0.0035, 'brushed', 'trim', { base: 0, part: 'carroceria' });
   const wipers = [], WN = V(WS0[1] - WS1[1], WS1[0] - WS0[0], 0).normalize().negate();   // normal del parabrisas (hacia afuera)
-  for (const zp of [0.0, -0.48]) {   // pivotes al centro y al lado conductor; estacionadas hacia el copiloto (foto de frente)
+  for (const zp of [0.0, -0.48]) {   // pivotes al centro y al lado conductor, en el cubretablero bajo la franja negra; estacionadas hacia el copiloto (foto de frente)
     const bo = bulgeOut(0.585, 1.152, zp + 0.2);
-    const base = V(0.585 + bulgeOut(0.585, 1.152, zp), 1.152, zp), tip = V(0.552 + bo, 1.205, zp + 0.41);
+    const base = facePt(WIPER_Y, zp, 0.004).p, tip = V(0.557 + bo, 1.198, zp + 0.41);
     B(cylX(0.013, 0.022, 10), 'trim', 'trim', { part: 'limpiaparabrisas', p: [base.x, base.y, base.z] });
     const wg = new THREE.Group(); wg.position.copy(base); body.add(wg); wipers.push({ g: wg, n: WN.clone() });   // gira sobre la normal del vidrio
     const rel = v => v.clone().sub(base);
     lamp(B(tube([rel(base), rel(base.clone().lerp(tip, 0.5).add(V(0.004, 0.012, 0))), rel(tip)], 0.0055), 'trim', 'trim', { part: 'limpiaparabrisas', parent: wg }));
-    lamp(B(rbox(0.012, 0.012, 0.40, 0.004), 'trim', 'trim', { part: 'limpiaparabrisas', parent: wg, p: rel(V(0.548 + bo, 1.212, zp + 0.21)).toArray() }));
+    lamp(B(rbox(0.012, 0.012, 0.40, 0.004), 'trim', 'trim', { part: 'limpiaparabrisas', parent: wg, p: rel(V(0.553 + bo, 1.204, zp + 0.21)).toArray() }));
   }
   // parachoques delantero alto (0,395–0,713 m): perfil en planta extruido en altura, envuelve las esquinas
   const bumper = (xFace0, back, zO0, zI, xIn, h, y, rr) => {
@@ -438,7 +485,8 @@ export function buildBody(ctx) {
     g.rotateX(-Math.PI / 2); g.translate(0, y - h / 2 + bt, 0);
     return g;
   };
-  B(bumper(BODY.BUMPF, 0.585, 0.69, 0.668, BODY.FRONT + 0.002, 0.318, 0.554, 0.13), 'trim', 'trim');
+  B(bumper(BODY.BUMPF, 0.585, 0.69, 0.668, BODY.FRONT + 0.002, 0.318, 0.554, 0.13), 'plastic', 'trim');   // plástico gris oscuro, más claro que los marcos (foto)
+  B(rbox(0.01, 0.042, 0.62, 0.006), 'rubber', 'trim', { p: [BODY.BUMPF - 0.004, 0.443, 0] });           // ranura baja al centro (foto)
   for (const s of [1, -1]) {
     lamp(B(rbox(0.008, 0.05, 0.118, 0.008), 'amber', 'lamp', { part: 'luces', p: [BODY.BUMPF + 0.002, 0.572, s * 0.472] }), 'turnF', s);
     lamp(B(rbox(0.008, 0.05, 0.05, 0.008), 'lamp', 'lamp', { part: 'luces', p: [BODY.BUMPF + 0.0, 0.572, s * 0.556] }), 'pos', s);
@@ -519,8 +567,8 @@ export function buildBody(ctx) {
   for (const y of [0.558, 0.593]) B(rbox(0.006, 0.010, 1.10, 0.003), 'paint', 'paint', { p: [xr - 0.002, y, 0] }); // nervios bajos
   { // parachoques trasero: barra (0,385–0,51 m) y esquineros que suben a 0,57 m
     const g = bumper(0.07, -0.086, 0.69, 0.668, 0.002, 0.125, 0.4475, 0.10); g.rotateY(Math.PI); g.translate(xr, 0, 0);
-    B(g, 'trim', 'trim');
-    for (const s of [1, -1]) B(rbox(0.09, 0.07, 0.06, 0.015), 'trim', 'trim', { p: [xr + 0.02, 0.535, s * 0.655] });
+    B(g, 'plastic', 'trim');                                                                               // el mismo plástico gris oscuro del de adelante
+    for (const s of [1, -1]) B(rbox(0.09, 0.07, 0.06, 0.015), 'plastic', 'trim', { p: [xr + 0.02, 0.535, s * 0.655] });
     B(rbox(0.03, 0.03, 1.03, 0.008), 'dark', 'trim', { p: [xr - 0.035, 0.36, -0.045] });                 // travesaño bajo el parachoques
   }
 
@@ -545,7 +593,7 @@ export function buildBody(ctx) {
     for (let k = 0; k < 9; k++) { const x = lerp(-0.07, -1.87, k / 8); RK(cylZ(0.011, 1.17, 12), 'bar', [x, 1.840, 0]); }
     for (const x of [X0 - 0.02, X1 + 0.02]) RK(rbox(0.03, 0.05, 1.17, 0.006), 'trim', [x, 1.845, 0]);
   }
-  return { body, outline, seams, lamps, wipers };
+  return { body, outline, seams, lamps, wipers, facePt };
 }
 
 // ════════ ruedas: neumático 175/70 R13 (Ø 575 mm) y llanta de aleación de 13" ════════
