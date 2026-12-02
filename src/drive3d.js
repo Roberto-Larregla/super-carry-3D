@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { WB, RW, TILT, ENG } from './geom.js';
 import { gearShape, discX } from './engine3d.js';
 import { DK, FINALR, PRIM, gearRatio, clutchLift, clutchCap, driveStep } from './drivesim.js';
+import { KTURN } from './sussim.js';                                             // en curva, el volante a tope como en Suspensión
 
 const CD = 0.057, D = 0.0078, S = 0.045;      // entre ejes de la caja · carrera de los manguitos · el giro se muestra al 4,5 % de la velocidad real
 const SEL = { N: 0, 1: -1, 2: -1, 3: 0, 4: 0, 5: 1, R: 1 }, SHF = { N: 0, 1: 1, 3: 1, 5: 1, 2: -1, 4: -1, R: -1 };   // rejilla en H: 1-3-5 arriba, 2-4-R abajo
@@ -348,7 +349,7 @@ export function buildDrive(ctx, { eng, E, relS }) {
     const wr = r.rpmWheel * RAD * S * dt, wv = sim.v / DK.rw * S * dt;
     ang.in += r.rpmIn * RAD * S * dt; ang.out += r.rpmOut * RAD * S * dt; ang.ring += wr; ang.F += wv;
     if (sim.noGrip) { ang.L += wv; ang.R += 2 * wr - wv; }                  // diferencial abierto: la rueda sin agarre se lleva todo el giro
-    else { ang.L += wr * (1 + 0.16 * st.turn); ang.R += wr * (1 - 0.16 * st.turn); }   // en curva, la de afuera gira más (st.turn: −1 izquierda, 1 derecha)
+    else { ang.L += wr * (1 + KTURN * st.turn); ang.R += wr * (1 - KTURN * st.turn); }   // en curva, la de afuera gira más (st.turn: −1 izquierda, 1 derecha)
     poseSpin(); setWheels(-ang.F, -ang.R, -ang.L);
     return anim || sim.on || moving || r.rpm > 1;
   }

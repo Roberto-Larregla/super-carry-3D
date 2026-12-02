@@ -114,6 +114,8 @@ STEER.uMin = bisect(u => linkage(u).dL - STEER.lockIn, -0.12, 0);        // a la
 STEER.C = (STEER.uMax - STEER.uMin) / STEER.turns;                       // m de cremallera por vuelta del volante
 STEER.swMax = -STEER.uMin / STEER.C * 360; STEER.swMin = -STEER.uMax / STEER.C * 360;   // grados del volante en cada tope (positivo: a la izquierda)
 STEER.rPin = STEER.C / (2 * Math.PI);                                    // radio del piñón equivalente
+// la curva de la vista Transmisión va con el volante a tope: la rueda trasera de afuera gira esta fracción más que el promedio
+export const KTURN = (() => { const l = linkage(STEER.uMin); return 0.6 / turnGeo(l.dL, l.dR).Rc; })();
 // el volante (grados, positivo a la izquierda) corre la cremallera hacia la izquierda: hacia su punta de afuera
 export const rackOf = swDeg => clamp(-swDeg / 360 * STEER.C, STEER.uMin, STEER.uMax);
 export const swOf = u => -u / STEER.C * 360;

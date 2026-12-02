@@ -20,7 +20,7 @@ import { BK, FAILS } from './brakesim.js';
 import { MODES as HMODES, tempColor } from './heatersim.js';
 import { kgcm2 } from './motor.js';
 import { EFAILS, FUSES, FEEDNAME, KEYNAME, SHARED_FAILS } from './elecsim.js';
-import { SFAILS, STEER, TIRE, LOAD, TIREP, VEH, ROADS, treadOf, massProps, PSI_KPA, rrK } from './sussim.js';
+import { SFAILS, STEER, TIRE, LOAD, TIREP, VEH, ROADS, treadOf, massProps, PSI_KPA, rrK, KTURN } from './sussim.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -959,7 +959,7 @@ function syncDrive() {
 const tr3 = x => nf(Math.floor(Math.abs(x) * 1000 + 1e-6) / 1000, 3);   // el manual da las relaciones truncadas a 3 decimales
 const GSHORT = { N: 'N', 1: '1.ª', 2: '2.ª', 3: '3.ª', 4: '4.ª', 5: '5.ª', R: 'R' };
 const CLSTATE = { acoplado: 'acoplado', patina: 'patinando', libre: 'desacoplado', neutro: 'acoplado' };
-const wheelsOf = r => { const l = r.noGrip ? r.kmh / 3.6 / DK.rw * 30 / Math.PI : r.rpmWheel * (1 + 0.16 * r.turn); return [l, r.noGrip ? 2 * r.rpmWheel - l : r.rpmWheel * (1 - 0.16 * r.turn)]; };
+const wheelsOf = r => { const l = r.noGrip ? r.kmh / 3.6 / DK.rw * 30 / Math.PI : r.rpmWheel * (1 + KTURN * r.turn); return [l, r.noGrip ? 2 * r.rpmWheel - l : r.rpmWheel * (1 - KTURN * r.turn)]; };
 let driveOn = null;
 function onDrive(r) {
   if (!r || mode() !== 'tra') return;
