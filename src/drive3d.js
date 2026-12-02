@@ -399,5 +399,6 @@ export function buildDrive(ctx, { eng, E, relS }) {
     get state() { return { ...st, sim, lev, phase: sq.phase, target: sq.target }; },
     get result() { return st.last ? { ...st.last, stalled: st.last.stalled || !!sim.stalled, stallMsg: st.stallMsg || '', phase: sq.phase, target: sq.target, grind: st.grind, grindMsg: st.grindMsg, auto: st.auto, turn: st.turn, demo: !!st.demo, brake: sim.brake } : null; },
     groups: { embrague: [clG], caja: [gIn, gC, gOut], selector: [selG, selCr, rods[0], rods[2]], palanca: [lever], cardan: [propG], dif: [ring, pinG] },
+    axle: axG, prop: { g: propG, J2: J2.clone(), J1: J1.clone() },                                                  // la vista Suspensión mueve el puente y apunta el cardán
   };
 }

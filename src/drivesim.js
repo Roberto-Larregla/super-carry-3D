@@ -3,6 +3,7 @@
 // ralentí) y la masa son los del único motor del modelo (motor.js); al frenar se usa el mismo cálculo de la vista Frenos.
 import { TIRES } from './data.js';
 import { MOTOR, torqueAt } from './motor.js';
+import { vehMass, rrK } from './sussim.js';
 
 export const DK = {
   prim: [23, 35],                                                          // engranaje de mando (eje de entrada) → contraeje: 35/23 = 1,521
@@ -11,7 +12,7 @@ export const DK = {
   final: [8, 41],                                                          // piñón / corona: 41/8 = 5,125
   side: [10, 14],                                                          // satélite / planetario (supuestos)
   idle: MOTOR.idle, redline: MOTOR.redline, eta: 0.9,
-  mass: MOTOR.mass * 1.1,                                                  // el furgón con el conductor, más un 10 % por la inercia de ruedas, cardán y caja
+  get mass() { return vehMass() * 1.1; },                                  // el furgón con el conductor y la carga (vista Suspensión), más un 10 % por la inercia de ruedas, cardán y caja
   rw: TIRES[0].c / (2 * Math.PI),                                          // radio de rodadura del 175/70 R13
   travel: 0.014, gap: 0.0025, push: 0.0062,                                // collarín: recorrido total, luz en reposo y lo que hunde el diafragma para soltar (m, a escala del modelo)
   cap: 115,                                                                // par que aguanta el embrague sano (N·m)
@@ -68,7 +69,7 @@ export function driveStep(s, dt) {
     s.rpm = Math.max(0, s.rpm + (Te - tc) / 0.13 * h / RAD);
     // resistencias: rodadura, aire y freno
     const dec = (v, a) => { const d = a * h; return Math.abs(v) <= d ? 0 : v - Math.sign(v) * d; };
-    s.v = dec(s.v, 0.015 * 9.81 + 0.71 * s.v * s.v / DK.mass + (s.brake ? (s.brakeA ?? 3.2) : 0));   // aire: ≈ 0,71·v² N, para llegar a los 105 km/h de la ficha
+    s.v = dec(s.v, 0.015 * rrK(Math.abs(s.v) * 3.6) * 9.81 + 0.71 * s.v * s.v / DK.mass + (s.brake ? (s.brakeA ?? 3.2) : 0));   // aire: ≈ 0,71·v² N, para llegar a los 105 km/h de la ficha
     if (s.noGrip) s.vs = dec(s.vs, 0.4);
   }
   if (s.on && s.rpm < 380) { s.on = false; s.stalled = true; }

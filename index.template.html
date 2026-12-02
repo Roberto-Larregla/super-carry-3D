@@ -14,7 +14,7 @@
 <meta property="og:image" content="{{SITIO}}{{PREVIEW}}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Furgón Super Carry en rayos X sobre fondo azul marino, con cada sistema de su color, y el texto: Modelo 3D interactivo, Super Carry 1000cc; 1996, furgón SK410, motor F10A de 970 cm³ y 41 CV; 127 piezas y 7 sistemas que se abren en detalle">
+<meta property="og:image:alt" content="Furgón Super Carry en rayos X sobre fondo azul marino, con cada sistema de su color, y el texto: Modelo 3D interactivo, Super Carry 1000cc; 1996, furgón SK410, motor F10A de 970 cm³ y 41 CV; 136 piezas y 8 sistemas que se abren en detalle">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#2e3034">
 <style>/*FONTS*/</style>
@@ -44,6 +44,7 @@
       <div class="bhud" id="trahud" hidden aria-live="off"></div>
       <div class="bhud" id="refhud" hidden aria-live="off"></div>
       <div class="bhud" id="elehud" hidden aria-live="off"></div>
+      <div class="bhud" id="sushud" hidden aria-live="off"></div>
       <div class="qlegend" id="qlegend" hidden><p>Color = lo más débil entre <b>ubicación</b> y <b>forma</b> de cada pieza</p><div id="qlegend-keys"></div><button type="button" class="btn ghost sm" data-nav="datos:precision">Ver el mapa de precisión</button></div>
     </div>
     <p class="hint" id="hint"><b>Arrastrar</b> gira, <b>pellizcar</b> acerca y <b>tocar</b> una pieza la abre</p>
@@ -57,6 +58,7 @@
       <button type="button" class="dk run" id="tb-drive" data-only="tra" hidden aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Encender</span></button>
       <button type="button" class="dk run" id="tb-cool" data-only="ref" hidden aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Encender</span></button>
       <button type="button" class="dk run" id="tb-elec" data-only="ele" hidden aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4.2"/><path d="M12.2 12H21M17.5 12v3.2M20 12v2.4"/></svg><span>Encender</span></button>
+      <button type="button" class="dk run" id="tb-sus" data-only="sus" hidden aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.3"/><path d="M12 4.5v5.2M5.6 15.8l4.4-2.6M18.4 15.8L14 13.2"/></svg><span>Andar</span></button>
       <button type="button" class="dk run" id="tb-run" data-only="van eng" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg><span>Encender</span></button>
       <button type="button" class="dk" data-pop="vista" aria-expanded="false" aria-controls="pop-vista"><svg class="ic" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Vista</span></button>
       <button type="button" class="dk" data-pop="capas" aria-expanded="false" aria-controls="pop-capas"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/></svg><span>Capas</span></button>
@@ -74,6 +76,8 @@
       <button type="button" class="dk" data-pop="manejo" data-only="ref" hidden aria-expanded="false" aria-controls="pop-manejo"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="2.2"/><path d="M4.2 10.6h5.7M14.1 10.6h5.7M12 14.2v6"/></svg><span>Manejo</span></button>
       <button type="button" class="dk" data-pop="emandos" data-only="ele" hidden aria-expanded="false" aria-controls="pop-emandos"><svg class="ic" viewBox="0 0 24 24"><path d="M9 21h6M10 17.5h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2v1.5h5V16c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg><span>Mandos</span></button>
       <button type="button" class="dk" data-pop="etaller" data-only="ele" hidden aria-expanded="false" aria-controls="pop-etaller"><svg class="ic" viewBox="0 0 24 24"><path d="M14.6 6.2a4.2 4.2 0 0 0 5.2 5.2l-8.6 8.6a2.3 2.3 0 0 1-3.2-3.2l8.6-8.6a4.2 4.2 0 0 1-2-2z"/><path d="M14.6 6.2l2.6-2.6"/></svg><span>Taller</span></button>
+      <button type="button" class="dk" data-pop="smanejo" data-only="sus" hidden aria-expanded="false" aria-controls="pop-smanejo"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="2.2"/><path d="M4.2 10.6h5.7M14.1 10.6h5.7M12 14.2v6"/></svg><span>Manejo</span></button>
+      <button type="button" class="dk" data-pop="staller" data-only="sus" hidden aria-expanded="false" aria-controls="pop-staller"><svg class="ic" viewBox="0 0 24 24"><path d="M14.6 6.2a4.2 4.2 0 0 0 5.2 5.2l-8.6 8.6a2.3 2.3 0 0 1-3.2-3.2l8.6-8.6a4.2 4.2 0 0 1-2-2z"/><path d="M14.6 6.2l2.6-2.6"/></svg><span>Taller</span></button>
       <button type="button" class="dk" data-pop="rtaller" data-only="ref" hidden aria-expanded="false" aria-controls="pop-rtaller"><svg class="ic" viewBox="0 0 24 24"><path d="M14.6 6.2a4.2 4.2 0 0 0 5.2 5.2l-8.6 8.6a2.3 2.3 0 0 1-3.2-3.2l8.6-8.6a4.2 4.2 0 0 1-2-2z"/><path d="M14.6 6.2l2.6-2.6"/></svg><span>Taller</span></button>
     </div>
 
@@ -83,7 +87,7 @@
     <div class="pop" id="pop-capas" hidden role="dialog" aria-label="Capas">
       <div data-only="van"><h4>Carrocería</h4><div class="segbtns" id="tb-body"><button type="button" data-v="solid" aria-pressed="true">Sólida</button><button type="button" data-v="ghost" aria-pressed="false">Rayos X</button><button type="button" data-v="hidden" aria-pressed="false">Oculta</button></div></div>
       <div data-only="eng" hidden><h4>Corte del motor</h4><div class="segbtns col" id="tb-cut"><button type="button" data-v="none" aria-pressed="true">Sin corte</button><button type="button" data-v="xray" aria-pressed="false">Rayos X</button><button type="button" data-v="long" aria-pressed="false">Largo</button><button type="button" data-v="trans" aria-pressed="false">Transversal</button></div></div>
-      <div data-only="brk cal ali tra ref ele" hidden><h4>Ver por dentro</h4><div class="segbtns" id="tb-bcut"><button type="button" data-v="none" aria-pressed="true">Sin corte</button><button type="button" data-v="in" aria-pressed="false">Cortes</button></div><p class="pnote" id="tb-bcut-note">Abre el caliper, el tambor, el cilindro de rueda, la bomba, el servo y la válvula DSP.</p></div>
+      <div data-only="brk cal ali tra ref ele sus" hidden><h4>Ver por dentro</h4><div class="segbtns" id="tb-bcut"><button type="button" data-v="none" aria-pressed="true">Sin corte</button><button type="button" data-v="in" aria-pressed="false">Cortes</button></div><p class="pnote" id="tb-bcut-note">Abre el caliper, el tambor, el cilindro de rueda, la bomba, el servo y la válvula DSP.</p></div>
       <label class="checkopt"><input type="checkbox" id="tb-labels"> Nombres de las piezas</label>
     </div>
     <div class="pop" id="pop-color" hidden role="dialog" aria-label="Color">
@@ -180,6 +184,23 @@
       <div><h4>Motor</h4><div class="segbtns" id="tb-eeng"><button type="button" data-v="frio" aria-pressed="true">Frío</button><button type="button" data-v="caliente" aria-pressed="false">Caliente</button></div></div>
       <div><label class="checkopt"><input type="checkbox" id="tb-eflow" checked> Mostrar la corriente</label></div>
       <p class="pnote">Las fallas de la correa y de la resistencia son las mismas de Refrigeración y Calefacción. En frío la batería entrega menos y el motor cuesta más de girar.</p>
+    </div>
+    <div class="pop" id="pop-smanejo" hidden role="dialog" aria-label="Volante, camino, velocidad y carga">
+      <div class="row"><h4><label for="tb-steer">Volante</label></h4><input type="range" id="tb-steer" min="-100" max="100" value="0"><div class="rangeval"><span>Izquierda</span><output id="tb-steer-v" for="tb-steer">Recto</output><span>Derecha</span></div></div>
+      <div><h4>Camino</h4><div class="segbtns" id="tb-road"><button type="button" data-v="plano" aria-pressed="false">Plano</button><button type="button" data-v="lomo" aria-pressed="true">Lomo de toro</button><button type="button" data-v="bache" aria-pressed="false">Bache</button><button type="button" data-v="calamina" aria-pressed="false">Calamina</button></div></div>
+      <div class="row"><h4><label for="tb-sspeed">Velocidad al andar</label></h4><input type="range" id="tb-sspeed" min="5" max="80" step="5" value="20"><div class="rangeval"><span>5 km/h</span><output id="tb-sspeed-v" for="tb-sspeed">20 km/h</output><span>80 km/h</span></div></div>
+      <div class="row"><h4><label for="tb-cargo">Carga atrás</label></h4><input type="range" id="tb-cargo" min="0" max="600" step="25" value="50"><div class="rangeval"><span>Vacío</span><output id="tb-cargo-v" for="tb-cargo">50 kg</output><span>600 kg</span></div></div>
+      <div><label class="checkopt"><input type="checkbox" id="tb-high"> Apilada hasta el techo</label> &nbsp; <label class="checkopt"><input type="checkbox" id="tb-pass"> Acompañante (75 kg)</label></div>
+      <div><h4>Probar</h4><div class="segbtns col" id="tb-sdemo"><button type="button" data-v="lomo" aria-pressed="false">Lomo de toro a 20 km/h</button><button type="button" data-v="bache" aria-pressed="false">Bache a 30 km/h</button><button type="button" data-v="calamina" aria-pressed="false">Calamina a 40 km/h</button><button type="button" data-v="rotonda" aria-pressed="false">Rotonda a 25 km/h</button><button type="button" data-v="esquina" aria-pressed="false">Esquina con el volante a tope</button></div></div>
+      <p class="pnote">La carga es la misma de Frenos y Transmisión: con más peso el furgón frena y acelera distinto. Para andar se enciende el motor.</p>
+    </div>
+    <div class="pop" id="pop-staller" hidden role="dialog" aria-label="Taller de la suspensión y la dirección">
+      <div><h4>Simular una falla</h4><div class="segbtns col" id="tb-sfail"><button type="button" data-v="ok" aria-pressed="true">Todo bien</button><button type="button" data-v="amort" aria-pressed="false">Amortiguadores gastados</button><button type="button" data-v="terminal" aria-pressed="false">Terminales de la dirección con juego</button><button type="button" data-v="rotula" aria-pressed="false">Rótula de la bandeja gastada</button><button type="button" data-v="estab" aria-pressed="false">Bujes de la barra estabilizadora gastados</button><button type="button" data-v="espiral" aria-pressed="false">Espiral delantero derecho cortado</button><button type="button" data-v="resorte" aria-pressed="false">Resortes traseros vencidos</button><button type="button" data-v="neumatico" aria-pressed="false">Neumático delantero derecho bajo</button></div></div>
+      <div class="row"><h4><label for="tb-psif">Neumáticos adelante</label></h4><input type="range" id="tb-psif" min="14" max="44" value="26"><div class="rangeval"><span>14 psi</span><output id="tb-psif-v" for="tb-psif">26 psi</output><span>44 psi</span></div></div>
+      <div class="row"><h4><label for="tb-psir">Neumáticos atrás</label></h4><input type="range" id="tb-psir" min="14" max="44" value="26"><div class="rangeval"><span>14 psi</span><output id="tb-psir-v" for="tb-psir">26 psi</output><span>44 psi</span></div></div>
+      <div class="row"><h4><label for="tb-toe">Convergencia</label></h4><input type="range" id="tb-toe" min="-6" max="12" value="3"><div class="rangeval"><span>Abierta</span><output id="tb-toe-v" for="tb-toe">3 mm</output><span>Cerrada</span></div></div>
+      <div><label class="checkopt"><input type="checkbox" id="tb-patch" checked> Huellas de los neumáticos</label> &nbsp; <label class="checkopt"><input type="checkbox" id="tb-spath" checked> Trazado de las ruedas</label></div>
+      <p class="pnote">Los cuatro amortiguadores, los terminales y los bujes de este furgón son nuevos. La presión de los neumáticos también cambia lo que cuesta rodar en Transmisión.</p>
     </div>
     <p id="viewer-msg" hidden>Este navegador no pudo iniciar el modelo 3D (WebGL). El panel con los sistemas, las piezas y los datos sigue funcionando.</p>
   </section>

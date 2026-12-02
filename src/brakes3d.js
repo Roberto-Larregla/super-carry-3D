@@ -464,5 +464,6 @@ export function buildBrakes(ctx, { ELv, E }) {
     get state() { return st; },
     get result() { return st.last; },
     groups: { fl: [R.cal[1].cal, R.cal[1].rot], rl: [R.shoes[1].rot, R.shoes[1].plate], pedal: [pedal, mc, res], dsp: dspG, lever },
+    corners: { f: R.cal.map(c => ({ s: c.s, rot: c.rot, cal: c.cal })), r: R.shoes.map(c => ({ s: c.s, rot: c.rot, plate: c.plate })) },   // la vista Suspensión los cuelga de la mangueta y del puente
   };
 }

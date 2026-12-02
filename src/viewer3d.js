@@ -10,6 +10,7 @@ import { buildVan } from './van3d.js';
 import { solve as brakeSolve, FORCE_NORMAL } from './brakesim.js';
 import { MOTOR } from './motor.js';
 import { EFAILS, SHARED_FAILS, KEYS } from './elecsim.js';
+import { DK, gearRatio, FINALR } from './drivesim.js';
 
 const KINDS = {
   iron:   { c: '#61676c', m: 0.55, r: 0.5 },
@@ -79,7 +80,7 @@ const KINDS = {
 const NOTINT = new Set(['water', 'oil', 'sensor', 'fluid', 'brushed', 'coolant', 'flame', 'label']);
 const BODYKINDS = new Set(['paint', 'trim', 'glass', 'tint', 'rim', 'floorp', 'felt', 'seat', 'tire', 'shade', 'lens', 'machined', 'bar', 'mat', 'dash']);
 
-export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHeat, onFuel, onDrive, onCool, onElec, onEngine }) {
+export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHeat, onFuel, onDrive, onCool, onElec, onSus, onEngine }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -165,13 +166,14 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
   }
 
   // ——— un solo mundo ———
-  const W = { root: new THREE.Group(), meshes: [], explodables: [], anchors: {}, partBoxes: {}, allBox: new THREE.Box3(), engBox: new THREE.Box3(), brkBox: new THREE.Box3(), calBox: new THREE.Box3(), aliBox: new THREE.Box3(), traBox: new THREE.Box3(), refBox: new THREE.Box3(), eleBox: new THREE.Box3(), anim: null };
+  const W = { root: new THREE.Group(), meshes: [], explodables: [], anchors: {}, partBoxes: {}, allBox: new THREE.Box3(), engBox: new THREE.Box3(), brkBox: new THREE.Box3(), calBox: new THREE.Box3(), aliBox: new THREE.Box3(), traBox: new THREE.Box3(), refBox: new THREE.Box3(), eleBox: new THREE.Box3(), susBox: new THREE.Box3(), anim: null };
   scene.add(W.root);
   const engParts = new Set(), brkParts = new Set(), calParts = new Set(), aliParts = new Set(['carburador', 'filtro_aire', 'mult_adm']),   // la vista Alimentación también muestra estas piezas del motor
     traParts = new Set(['volante']),                                                                                              // y la de Transmisión, el volante donde apoya el embrague
     refParts = new Set(['bomba_agua', 'ventilador', 'camisas', 'correa_acc', 's_temp', 'calef_mangueras', 'calef_radiador', 'calef_llave', 'olla']),   // y la de Refrigeración, la bomba, el ventilador, las camisas y la calefacción
     eleParts = new Set(['bateria', 'alternador', 'partida', 'bobina', 'distribuidor', 'bujias', 'caja_dist', 'luces', 'tablero', 'correa_acc', 'volante', 's_aceite', 's_temp', 's_senal',   // y la de Eléctrico, todo lo que usa corriente
-      's_bencina', 's_freno', 's_retro', 'calef_ventilador', 'calef_resistencia', 'bomba_comb', 'carb_solenoide', 'deposito_limpia', 'limpiaparabrisas']);
+      's_bencina', 's_freno', 's_retro', 'calef_ventilador', 'calef_resistencia', 'bomba_comb', 'carb_solenoide', 'deposito_limpia', 'limpiaparabrisas']),
+    susParts = new Set(['ruedas', 'frenos_del', 'frenos_tras', 'diferencial', 'palieres', 'cardan']);   // y la de Suspensión, las ruedas con sus frenos y el puente
   let level = 'van';                         // 'eng' mientras se construye el motor, 'brk' los frenos
   function reg(obj, part, ex) {
     obj.userData.part = part; obj.userData.base = obj.position.clone();
@@ -193,6 +195,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       if (lv === 'tra') { m.userData.tra = true; traParts.add(part); }
       if (lv === 'ref') { m.userData.ref = true; refParts.add(part); }
       if (lv === 'ele') { m.userData.ele = true; eleParts.add(part); }
+      if (lv === 'sus') { m.userData.sus = true; susParts.add(part); }
     }
     (o.parent || W.root).add(m);
     if (o.ex !== null && o.ex !== undefined) reg(m, part, o.ex);
@@ -209,8 +212,8 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
   VAN.ground && VAN.ground.traverse(o => { if (o.userData.shadow && o !== VAN.ground) floorShadows.push(o); });
   mergeStatic();
   for (const m of W.meshes) if (m.userData.eng) m.material.clippingPlanes = [m.material.userData.casing ? clip.casing : clip.all];
-  const BR = VAN.brakes, HT = VAN.heater, FU = VAN.fuel, DR = VAN.drive, CO = VAN.cool, ELC = VAN.elec, PLANES = { ...BR.planes, ...HT.planes, ...FU.planes, ...DR.planes, ...CO.planes, ...ELC.planes };
-  const SUBS = { brk: BR, cal: HT, ali: FU, tra: DR, ref: CO, ele: ELC };
+  const BR = VAN.brakes, HT = VAN.heater, FU = VAN.fuel, DR = VAN.drive, CO = VAN.cool, ELC = VAN.elec, SUSV = VAN.sus, PLANES = { ...BR.planes, ...HT.planes, ...FU.planes, ...DR.planes, ...CO.planes, ...ELC.planes };
+  const SUBS = { brk: BR, cal: HT, ali: FU, tra: DR, ref: CO, ele: ELC, sus: SUSV };
   // ═══ un solo motor: encendido, agua, temperatura de afuera y fallas de la refrigeración y la calefacción, para todas las vistas ═══
   // La simulación de refrigeración (CO) es el estado del motor; corre siempre: en Refrigeración con su tiempo acelerado,
   // en las demás vistas a tiempo real, con las rpm y la carga que diga la vista activa.
@@ -290,6 +293,11 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     if (!state.engineOn) return { rpm: 0, load: 0, kmh: 0 };
     if (state.mode === 'ali' || state.mode === 'ele') { const r = FU.result; return r && r.running ? { rpm: r.rpm, load: 0.03 + 0.1 * r.pedal, kmh: 0 } : { rpm: 0, load: 0, kmh: 0 }; }   // el mismo acelerador
     if (state.mode === 'tra') { const r = DR.result, sim = DR.state.sim; if (!r || !sim.on) return { rpm: 0, load: 0, kmh: 0 }; const k = Math.abs(r.kmh || 0); return { rpm: r.rpm, load: Math.min(1, sim.throttle || 0), kmh: k, moving: k > 1 }; }
+    if (state.mode === 'sus') {   // andando en la vista Suspensión: una marcha según la velocidad
+      const v = SUSV.sim.st.v, kmh = v * 3.6; if (kmh < 1) return { rpm: MOTOR.idle, load: 0, kmh: 0 };
+      const g = kmh < 18 ? 2 : kmh < 34 ? 3 : kmh < 52 ? 4 : 5;
+      return { rpm: Math.max(MOTOR.idle, v / DK.rw * 60 / (2 * Math.PI) * gearRatio(g) * FINALR), load: 0.22, kmh, moving: true };
+    }
     return { rpm: MOTOR.idle, load: 0, kmh: 0 };
   }
   for (const m of W.meshes) { const c = m.material.userData.cut; if (c && PLANES[c]) m.material.clippingPlanes = [PLANES[c]]; }
@@ -308,7 +316,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       if (m.isInstancedMesh || m.userData.dyn || !m.parent) continue;
       const mat = m.material, ud = mat.userData;
       const exk = m.userData.base ? `${m.userData.ex.x},${m.userData.ex.y},${m.userData.ex.z},${m.userData.lvl}` : '-';
-      const key = [m.parent.uuid, m.userData.part, mat.type, mat.color.getHexString(), mat.metalness, mat.roughness, mat.side, mat.emissive.getHexString(), mat.emissiveIntensity, mat.envMapIntensity, ud.op, ud.casing, ud.side, ud.wire, ud.cut || '', ud.press || '', m.userData.body || '', m.userData.pick, m.userData.noAnchor, !!m.userData.eng, !!m.userData.brk, !!m.userData.cal, !!m.userData.ali, !!m.userData.tra, !!m.userData.ele, exk].join('|');
+      const key = [m.parent.uuid, m.userData.part, mat.type, mat.color.getHexString(), mat.metalness, mat.roughness, mat.side, mat.emissive.getHexString(), mat.emissiveIntensity, mat.envMapIntensity, ud.op, ud.casing, ud.side, ud.wire, ud.cut || '', ud.press || '', m.userData.body || '', m.userData.pick, m.userData.noAnchor, !!m.userData.eng, !!m.userData.brk, !!m.userData.cal, !!m.userData.ali, !!m.userData.tra, !!m.userData.ele, !!m.userData.sus, exk].join('|');
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(m);
     }
@@ -323,7 +331,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       });
       const merged = mergeGeometries(geos, false); if (!merged) continue;
       const first = list[0], mm = new THREE.Mesh(merged, first.material);
-      for (const k of ['part', 'pick', 'noAnchor', 'body', 'eng', 'brk', 'cal', 'ali', 'tra', 'ref', 'ele']) if (k in first.userData) mm.userData[k] = first.userData[k];
+      for (const k of ['part', 'pick', 'noAnchor', 'body', 'eng', 'brk', 'cal', 'ali', 'tra', 'ref', 'ele', 'sus']) if (k in first.userData) mm.userData[k] = first.userData[k];
       first.parent.add(mm);
       if (first.userData.base) { mm.userData.base = new THREE.Vector3(); mm.userData.ex = first.userData.ex.clone(); mm.userData.lvl = first.userData.lvl; added.push(mm); }
       for (const m of list) { m.parent.remove(m); m.geometry.dispose(); if (m.material !== first.material) m.material.dispose(); drop.add(m); }
@@ -340,7 +348,8 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
   const xraySys = new Set(['motor', 'electrico', 'lubricacion', 'transmision', 'sensores']);
   const matchFocus = (P, f) => !!P && (P.sys === f || P.serves === f || (P.also || []).includes(f));
   const isEngPart = id => engParts.has(id), isBrkPart = id => brkParts.has(id), isCalPart = id => calParts.has(id), isAliPart = id => aliParts.has(id);
-  const SUBPARTS = { brk: brkParts, cal: calParts, ali: aliParts, tra: traParts, ref: refParts, ele: eleParts };
+  const SUBPARTS = { brk: brkParts, cal: calParts, ali: aliParts, tra: traParts, ref: refParts, ele: eleParts, sus: susParts };
+  const SUS_CTX = new Set(['frenos_del', 'frenos_tras', 'diferencial', 'palieres', 'cardan']);   // en Suspensión, el freno y el puente como contexto
   // en Eléctrico el motor, la carrocería y el interior quedan como contexto, transparentes
   // en Refrigeración el motor queda como contexto, transparente: deja ver las camisas, la bomba y el termostato
   const REF_CTX = new Set(['bloque', 'culata', 'junta_culata', 'tapa_valvulas', 'mult_adm', 'distribucion', 'alternador', 'carburador', 'filtro_aire', 'carter', 'calef_radiador', 'calef_llave']);
@@ -366,11 +375,12 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       const cat = m.userData.body;
       if (cat) {
         const inner = cat === 'int' || cat === 'seat';
-        const eleCtx = sub === 'ele';                              // en Eléctrico la carrocería queda de fantasma: ampolletas, limpiaparabrisas y antena están repartidos por todo el furgón
-        const hide = bodyMode === 'hidden' && !eleCtx && (!inner || !sub);   // «Oculta»: tampoco asientos, piso, forros ni tablero; en las vistas de un sistema quedan como silueta
+        const eleCtx = sub === 'ele', susCtx = sub === 'sus';      // en Eléctrico la carrocería queda de fantasma: ampolletas, limpiaparabrisas y antena están repartidos por todo el furgón
+        const hide = bodyMode === 'hidden' && !eleCtx && !susCtx && (!inner || !sub);   // en Suspensión también: se ve cómo se mueve   // «Oculta»: tampoco asientos, piso, forros ni tablero; en las vistas de un sistema quedan como silueta
         m.visible = !hide; if (hide) continue;
         m.material.color.copy(qmode ? qcol(part) : ud.real);
         if (eleCtx) op = eleParts.has(part) ? (cat === 'glass' ? 0.42 : 0.95) : inner ? 0.07 : cat === 'glass' || cat === 'tint' ? 0.035 : 0.05;
+        else if (susCtx) op = inner ? 0.06 : cat === 'glass' || cat === 'tint' ? 0.03 : 0.05;
         else if (cat === 'int' || cat === 'seat') op = sub ? Math.min(op, sub === 'cal' ? 0.13 : 0.08) : solid ? 1 : Math.min(op, focusBody || isSel ? 0.7 : 0.38);
         else if (cat === 'paint') op = solid ? 1 : (focusBody ? 0.2 : 0.075);
         else if (cat === 'glass') op = solid ? 0.36 : 0.1;
@@ -383,7 +393,8 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
         if (ud.wire) m.visible = state.focus === 'sensores' || isSel;
         if (isEng && !m.userData.eng && !isSel) op = Math.min(op, inFocus && state.focus ? 0.12 : 0.06);
         else if (sub === 'ref' && REF_CTX.has(part) && !isSel) op = Math.min(op, state.bcut ? 0.1 : 0.2);
-        else if (sub && !m.userData[sub] && !((sub === 'ali' || sub === 'tra' || sub === 'ref' || sub === 'ele') && SUBPARTS[sub].has(part)) && !isSel) op = Math.min(op, (isBrk || sub === 'tra') && part === 'ruedas' ? (state.bcut && isBrk ? 0.07 : 0.12) : 0.06);
+        else if (sub === 'sus' && SUS_CTX.has(part) && !isSel) op = Math.min(op, 0.3);
+        else if (sub && !m.userData[sub] && !((sub === 'ali' || sub === 'tra' || sub === 'ref' || sub === 'ele' || sub === 'sus') && SUBPARTS[sub].has(part)) && !isSel) op = Math.min(op, (isBrk || sub === 'tra') && part === 'ruedas' ? (state.bcut && isBrk ? 0.07 : 0.12) : 0.06);
         else if (!inFocus && !isSel) op = Math.min(op, dimOp);
         else if (ud.casing && xray) op = Math.min(op, isEng ? 0.14 : 0.22);
         if (isEng && state.cut === 'long' && ud.side === 'ex') op = Math.min(op, 0.06);
@@ -403,7 +414,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       else if (ud.kEm && !qmode) { m.material.emissive.copy(ud.kEm); m.material.emissiveIntensity = ud.kEi; }
       else { m.material.emissive.setRGB(0, 0, 0); m.material.emissiveIntensity = 0; }
     }
-    VAN.setLines(bodyMode, focusBody);
+    VAN.setLines(sub === 'sus' ? 'ghost' : bodyMode, focusBody);
     // la sombra del piso sólo tiene sentido con la carrocería sólida; en rayos X se ve como una mancha
     { const k = bodyMode === 'solid' && !isEng ? 1 : 0.15; for (const o of floorShadows) o.material.opacity = o.userData.shadow * k; }
     const showIn = isEng ? state.cut !== 'none' : !!xray || sub === 'ele';   // en Eléctrico se ve saltar la chispa
@@ -415,6 +426,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     if (sub === 'tra') DR.paint('tra', state.colorMode);
     if (sub === 'ref') CO.paint('ref', state.colorMode);
     if (sub === 'ele') ELC.paint('ele', state.colorMode);
+    if (sub === 'sus') SUSV.paint('sus', state.colorMode);
     ELC.setMode(state.mode, bodyMode);                             // ampolletas encendidas, tablero y radio
     requestRender();
   }
@@ -432,7 +444,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       if (box.isEmpty()) continue;
       box.getCenter(c); W.anchors[id] = c.clone(); W.partBoxes[id] = box.clone();
     }
-    W.allBox.makeEmpty(); W.engBox.makeEmpty(); W.brkBox.makeEmpty(); W.calBox.makeEmpty(); W.aliBox.makeEmpty(); W.traBox.makeEmpty(); W.refBox.makeEmpty();
+    W.allBox.makeEmpty(); W.engBox.makeEmpty(); W.brkBox.makeEmpty(); W.calBox.makeEmpty(); W.aliBox.makeEmpty(); W.traBox.makeEmpty(); W.refBox.makeEmpty(); W.susBox.makeEmpty();
     W.root.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || o.userData.noBox || !o.material || o.material.userData?.wire) return;
       W.allBox.expandByObject(o);
@@ -441,6 +453,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       if (o.userData.cal && o.visible && o.userData.part !== 'calef_mangueras') W.calBox.expandByObject(o);
       if (o.userData.ali && o.visible && o.userData.part !== 'ahogador') W.aliBox.expandByObject(o);
       if (o.userData.tra && o.visible && !['pedal_embrague', 's_veloc', 'palanca'].includes(o.userData.part)) W.traBox.expandByObject(o);
+      if (o.userData.sus && o.visible) W.susBox.expandByObject(o);
       if ((o.userData.ref || refParts.has(o.userData.part)) && o.visible && !['calef_mangueras', 'calef_radiador', 'calef_llave', 'olla', 'correa_acc'].includes(o.userData.part)) W.refBox.expandByObject(o);
     });
     W.partBoxes.carroceria = W.allBox.clone(); W.anchors.carroceria = V(-0.9, 1.8 + state.exVan * 1.25, 0.7);
@@ -452,6 +465,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     brk: ['pedal_freno', 'servofreno', 'bomba_freno', 'deposito_freno', 'frenos_del', 'frenos_tras', 'canerias', 'valvula_dsp', 'freno_mano'],
     cal: ['calefactor', 'calef_ventilador', 'calef_radiador', 'calef_llave', 'calef_admision', 'calef_mando', 'calef_tubo', 'calef_ductos', 'calef_resistencia'],
     ali: ['estanque', 'filtro_comb', 'bomba_comb', 'lineas_comb', 'carburador', 'filtro_aire', 'canister', 'pedal_acel', 'ahogador'],
+    sus: ['susp_del', 'mangueta', 'bandeja', 'tirante', 'estabilizadora', 'direccion', 'columna', 'palanca_central', 'barras_dir', 'susp_tras', 'amort_tras', 'ruedas'],
     tra: ['pedal_embrague', 'embrague', 'emb_collarin', 'caja', 'caja_sincros', 'caja_horquillas', 'palanca', 'cardan', 'cardan_crucetas', 'dif_pinon_corona', 'dif_satelites', 'palieres'],
   };
   function ensureLabel(id) {
@@ -512,7 +526,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     state.sel = id && W.anchors[id] ? id : null;
     applyMaterials();
     if (state.sel && fly && W.partBoxes[state.sel]) {
-      const b = W.partBoxes[state.sel].clone(); const sz = b.getSize(new THREE.Vector3()); const m = PARTS[state.sel] && PARTS[state.sel].tiny ? 0.07 : state.mode === 'eng' || isEngPart(state.sel) ? 0.16 : state.mode === 'brk' ? 0.24 : state.mode === 'cal' || state.mode === 'ali' ? 0.2 : state.mode === 'tra' || state.mode === 'ref' || state.mode === 'ele' ? 0.16 : 0.5;
+      const b = W.partBoxes[state.sel].clone(); const sz = b.getSize(new THREE.Vector3()); const m = PARTS[state.sel] && PARTS[state.sel].tiny ? 0.07 : state.mode === 'eng' || isEngPart(state.sel) ? 0.16 : state.mode === 'brk' ? 0.24 : state.mode === 'cal' || state.mode === 'ali' ? 0.2 : state.mode === 'tra' || state.mode === 'ref' || state.mode === 'ele' || state.mode === 'sus' ? 0.16 : 0.5;
       b.expandByVector(V(Math.max(0, (m - sz.x) / 2), Math.max(0, (m - sz.y) / 2), Math.max(0, (m - sz.z) / 2)));
       // piezas del motor que sólo se ven desde un lado: su dirección (marco del motor) girada a como va montado
       const lk = PARTS[state.sel] && PARTS[state.sel].look && isEngPart(state.sel) && state.mode !== 'ali';
@@ -536,6 +550,8 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     ele: { iso: [2.5, 1.7, -3.2], tablero: { d: [-1, 0.22, -0.12], g: 'tablero', pad: 1.5 }, fusibles: { d: [-1, -0.05, -0.32], g: 'fusibles', pad: 3.2 }, chapa: { d: [-0.55, 0.2, 1], g: 'chapa', pad: 5 },
       radio: { d: [-1, 0.08, 0.1], g: 'radio', pad: 1.8 }, puerta: { d: [-0.3, 0.2, 1], g: 'puerta', pad: 1.6 }, antena: { d: [0.75, 0.35, -1], g: 'antena', pad: 1.15 }, bateria: { d: [0.3, 1, -0.6], g: 'bateria', pad: 1.9 },
       motor: { d: [-0.5, 0.45, 1], g: 'motor', pad: 1.15 }, delante: { d: [1, 0.28, -0.42], g: 'delante', pad: 1.12 }, atras: { d: [-1, 0.3, -0.45], g: 'atras', pad: 1.12 } },
+    sus: { iso: [2.4, 1.25, -3.1], delantera: { d: [0.55, 0.4, -1], g: 'delantera', pad: 1.12 }, direccion: { d: [0.55, -0.85, -0.3], g: 'direccion', pad: 2.3 }, volante: { d: [-0.9, 0.75, -0.12], g: 'volante', pad: 2.2 },
+      rueda: { d: [0.3, 0.22, -1], g: 'rueda', pad: 1.5 }, trasera: { d: [-0.55, 0.3, -1], g: 'trasera', pad: 1.12 }, lado: [0, 0.08, -1], frente: [1, 0.1, 0.002], abajo: [0.05, -1, 0.002] },
     ref: { iso: [-0.62, 0.62, -0.6], radiador: { d: [0.95, 0.38, 0.5], g: 'radiador', pad: 1.15 }, termostato: { d: [0.2, 0.85, 0.75], g: 'termostato', pad: 4.2 }, bomba: { d: [-0.35, 0.22, -1], g: 'bomba', pad: 4.2 }, tapa: { d: [0.5, 0.8, -0.6], g: 'tapa', pad: 4 }, deposito: { d: [-0.2, 0.6, -1], g: 'deposito', pad: 2.4 }, arriba: [0.002, 1, -0.04], abajo: [0.05, -1, 0.002], olla: { d: [0.55, 0.42, -1], g: 'olla', pad: 1.0 } },
   };
   let tween = null;
@@ -559,7 +575,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     computeAnchors();
     const dir = Array.isArray(v) ? v : v.d;
     if (!Array.isArray(v) && v.g) { const b = new THREE.Box3(); [].concat((SUBS[state.mode] || BR).groups[v.g]).forEach(g => b.expandByObject(g)); fitTo(b, V(...dir).normalize(), v.pad || (state.mode === 'cal' ? 1.6 : 1.25), instant ? 0 : 700); return; }
-    const box = state.mode === 'eng' ? W.engBox : state.mode === 'brk' ? W.brkBox : state.mode === 'cal' ? W.calBox : state.mode === 'ali' ? W.aliBox : state.mode === 'tra' ? W.traBox : state.mode === 'ref' ? W.refBox : W.allBox;
+    const box = state.mode === 'eng' ? W.engBox : state.mode === 'brk' ? W.brkBox : state.mode === 'cal' ? W.calBox : state.mode === 'ali' ? W.aliBox : state.mode === 'tra' ? W.traBox : state.mode === 'ref' ? W.refBox : state.mode === 'sus' ? W.susBox : W.allBox;
     fitTo(box, V(...dir).normalize(), state.mode === 'eng' ? 0.94 : SUBS[state.mode] ? 0.98 : 1.04, instant ? 0 : 700);
   }
   function animateCam(p, t, ms) {
@@ -631,6 +647,12 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       DR.paint('tra', state.colorMode);
       onDrive && onDrive(DR.result);
     }
+    if (state.mode === 'sus' && visible) {
+      if (SUSV.tick(dt)) active = true;
+      SUSV.paint('sus', state.colorMode);
+      onSus && onSus(SUSV.result);
+    }
+    if (state.mode === 'tra' && DR.state.turn !== state.traTurn) { state.traTurn = DR.state.turn; SUSV.steerStatic(state.traTurn); }   // la curva de Transmisión gira el volante y las ruedas
     if (state.mode === 'ref' && visible) {
       if (CO.tick(dt)) active = true;
       const w = CO.visOmega(); if (w > 0) { state.theta += dt * w; animUpd(); active = true; }   // bomba, ventilador y correa giran
@@ -675,13 +697,14 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     const prev = state.mode;
     state.mode = m;
     const E = m === 'eng', B = m === 'brk';
-    controls.minDistance = E ? 0.22 : B ? 0.25 : m === 'cal' ? 0.18 : m === 'ali' ? 0.09 : m === 'tra' || m === 'ref' || m === 'ele' ? 0.1 : 0.6; controls.maxDistance = E ? 5 : B ? 8 : m === 'cal' ? 6 : m === 'ali' || m === 'tra' || m === 'ref' ? 9 : m === 'ele' ? 10 : 12;
+    controls.minDistance = E ? 0.22 : B ? 0.25 : m === 'cal' ? 0.18 : m === 'ali' ? 0.09 : m === 'tra' || m === 'ref' || m === 'ele' || m === 'sus' ? 0.1 : 0.6; controls.maxDistance = E ? 5 : B ? 8 : m === 'cal' ? 6 : m === 'ali' || m === 'tra' || m === 'ref' ? 9 : m === 'ele' || m === 'sus' ? 10 : 12;
     state.sel = null; state.exVan = 0; state.exEng = 0; applyExplodeAll();
     if (!E) state.cut = 'none';
     if (prev === 'brk') { BR.stopSeq(); BR.set({ on: false, pedalF: 0, v: 0, heat: 0 }); BR.setCuts(false); }
     if (prev === 'cal') { HT.setActive(false); HT.setCuts(false); }
     if (prev === 'ali') { FU.setActive(false); FU.setCuts(false); }
-    if (prev === 'tra') { DR.setActive(false); DR.setCuts(false); }
+    if (prev === 'tra') { DR.setActive(false); DR.setCuts(false); state.traTurn = 0; SUSV.steerStatic(0); }
+    if (prev === 'sus') SUSV.setActive(false);                    // al salir, el volante vuelve al centro y el furgón queda quieto
     if (prev === 'ref') { CO.setActive(false); CO.setCuts(false); }
     if (prev === 'ele') { ELC.setActive(false); ELC.setCuts(false); FU.setActive(false); Object.assign(ELC.st, { brake: false, reverse: false, horn: false }); }   // al salir, el pie deja el acelerador y el freno (como en las otras vistas)
     if (B) { BR.setCuts(state.bcut); }
@@ -689,6 +712,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     if (m === 'ali') { FU.setActive(true); FU.setCuts(state.bcut); }
     if (m === 'tra') { if (!state.traSeen) { state.traSeen = true; state.bcut = true; } DR.setActive(true); DR.setCuts(state.bcut); if (state.engineOn) DR.set({ on: true }); }   // la primera vez se abre en corte: lo que importa está adentro
     if (m === 'ref') { if (!state.refSeen) { state.refSeen = true; state.bcut = true; } CO.setActive(true); CO.setCuts(state.bcut); }
+    if (m === 'sus') SUSV.setActive(true);
     if (m === 'ele') { if (!state.eleSeen) { state.eleSeen = true; state.bcut = true; } ELC.setActive(true); ELC.setCuts(state.bcut); }   // la primera vez, la caja de fusibles abierta
     state.thermT = performance.now();
     if (state.focus && !Object.keys(PARTS).some(id => matchFocus(PARTS[id], state.focus) && W.anchors[id] && inMode(id))) state.focus = null;
@@ -706,7 +730,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       if (!fly) return;
       const E = state.mode === 'eng';
       if (sys) { const b = new THREE.Box3(); Object.keys(PARTS).forEach(id => { if (matchFocus(PARTS[id], sys) && W.partBoxes[id] && inMode(id)) b.union(W.partBoxes[id]); }); if (!b.isEmpty()) fitTo(b, viewDir(), sys === 'carroceria' ? 1.04 : 1.18); }
-      else fitTo(E ? W.engBox : state.mode === 'brk' ? W.brkBox : state.mode === 'tra' ? W.traBox : state.mode === 'ref' ? W.refBox : W.allBox, viewDir(), 1.04);
+      else fitTo(E ? W.engBox : state.mode === 'brk' ? W.brkBox : state.mode === 'tra' ? W.traBox : state.mode === 'ref' ? W.refBox : state.mode === 'sus' ? W.susBox : W.allBox, viewDir(), 1.04);
     },
     setColorMode(m) { state.colorMode = m; applyMaterials(); },
     setBody(m) { state.body = m; applyMaterials(); },
@@ -758,6 +782,17 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     get elecFail() { return elecFail(); },
     get cranking() { return state.crank; },
     debugElec(sec) { for (let t = 0; t < sec; t += 1 / 30) elecAdvance(1 / 30); requestRender(); return ELC.result; },   // adelanta la simulación (pruebas)
+    // suspensión y dirección: volante, camino, velocidad, carga, presiones y fallas (la carga y las presiones son las de todas las vistas)
+    sus(o) {
+      o = { ...(o || {}) };
+      if (o.moving && !state.engineOn && !setEngine(true, 'sus')) { delete o.moving; }   // para andar hay que tener el motor en marcha
+      const r = SUSV.set(o); last = performance.now(); requestRender(); return r;
+    },
+    get susResult() { return SUSV.result; },
+    get susState() { return SUSV.sim.st; },
+    susFreq: () => SUSV.sim.freq(), susRearGap: () => SUSV.sim.rearGap(),
+    debugSusPose() { const cg = SUSV.groups.delantera[0], f = new THREE.Vector3(1, 0, 0).applyQuaternion(cg.quaternion); return { root: [...W.root.position.toArray(), ...W.root.quaternion.toArray()].map(v => +v.toFixed(5)), fl: +(Math.atan2(-f.z, f.x) * 180 / Math.PI).toFixed(2) }; },
+    debugSus(sec) { for (let t = 0; t < sec; t += 1 / 60) SUSV.tick(1 / 60); onSus && onSus(SUSV.result); requestRender(); return SUSV.result; },   // adelanta la simulación (pruebas)
     // frenos
     brake(o) { const r = BR.set(o || {}); last = performance.now(); requestRender(); return r; },
     brakeTest() { BR.startStop(); last = performance.now(); requestRender(); },

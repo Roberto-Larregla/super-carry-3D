@@ -8,7 +8,7 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOC = (ROOT / 'docs' / 'index.html').as_uri()
 CAM = "{pos:[4.6,2.95,-5.5], target:[-0.66,0.74,0.0], fov:27.5, w:640, h:630, bg:null}"
-VISTAS = ['motor', 'combustible', 'transmision', 'frenos', 'calefaccion', 'refrigeracion', 'electrico']   # los sistemas con vista propia
+VISTAS = ['motor', 'combustible', 'transmision', 'frenos', 'calefaccion', 'refrigeracion', 'electrico', 'chasis']   # los sistemas con vista propia
 # nombres, colores y cantidad de piezas, desde los datos del modelo
 DATA = json.loads(subprocess.run(['node', '-e', "import('./src/data.js').then(d => console.log(JSON.stringify({ n: Object.keys(d.PARTS).length, sys: d.SYSTEMS })))"],
                                  cwd=ROOT, capture_output=True, text=True, check=True).stdout)

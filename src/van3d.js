@@ -11,6 +11,7 @@ import { buildCooling } from './cool3d.js';
 import { buildFuel } from './fuel3d.js';
 import { buildDrive } from './drive3d.js';
 import { buildElectric } from './ele3d.js';
+import { buildSuspension } from './sus3d.js';
 
 const EXV = {
   carroceria: [0, 1.25, 0], asientos: [0, 0.9, 0], interior: [0, 0.55, 0], radiador: [0.32, 0.05, 0], deposito: [0.32, 0.15, 0.12], calefactor: [0.35, 0.35, 0],
@@ -74,58 +75,13 @@ export function buildVan(ctx) {
   I(rbox(0.11, 0.14, 0.10, 0.02), 'dash', [0.33, 0.95, -0.33]);                              // cubierta de la columna
   I(rbox(0.035, 0.12, 0.08, 0.006), 'brass', [0.47, 0.86, -0.585], { r: [0, 0.3, 0] });     // caja de fusibles (tapa café)
 
-  // ════════ BASTIDOR ════════
-  const railShape = new THREE.Shape(); railShape.moveTo(-0.025, -0.05); railShape.lineTo(0.025, -0.05); railShape.lineTo(0.025, 0.05); railShape.lineTo(-0.025, 0.05); railShape.lineTo(-0.025, -0.05);
-  for (const s of [1, -1]) {
-    const path = new THREE.CatmullRomCurve3([V(0.6, 0.33, s * 0.4), V(-0.2, 0.33, s * 0.4), V(-1.2, 0.33, s * 0.4), V(-1.42, 0.41, s * 0.4), V(-2.32, 0.42, s * 0.4)], false, 'catmullrom', 0.2);
-    A('bastidor', new THREE.ExtrudeGeometry(railShape, { steps: 60, extrudePath: path }), 'steel');
-  }
-  for (const [x, y] of [[0.42, 0.33], [0.0, 0.18], [-0.96, 0.33], [-1.52, 0.42], [-2.3, 0.42]]) A('bastidor', rbox(0.06, 0.07, 0.78, 0.01), 'steel', { p: [x, y, 0] });
+  // (bastidor, suspensión y dirección: en sus3d.js, vista Suspensión)
 
   // ════════ RUEDAS ════════
   for (const [x, z, s] of [[0, TF / 2, 1], [0, -TF / 2, -1], [-WB, TR / 2, 1], [-WB, -TR / 2, -1]]) {
     const w = group('ruedas', root, [x, RW, z], [0, 0, s * 0.5]);
     out.wheels.push(buildWheel(ctx, w, s));
   }
-
-  // ════════ SUSPENSIÓN DELANTERA McPherson ════════
-  const helix = ctx.helix;
-  for (const s of [1, -1]) {
-    const ex = [0, 0, s * 0.3];
-    // el puntal sube inclinado hacia adentro y hacia atrás: su apoyo de arriba queda bajo cada asiento, unos 10 cm detrás del eje
-    // (en las fotos bajo los asientos la torre está a media caja; inclinación estimada a partir de ellas)
-    const SL = 0.207, sx = y => -(y - 0.3) * Math.tan(SL);
-    A('susp_del', cylY(0.022, 0.42, 16), 'steel', { p: [sx(0.6), 0.6, s * 0.485], r: [-s * 0.08, 0, SL], ex });
-    A('susp_del', cylY(0.032, 0.2, 16), 'dark', { p: [sx(0.47), 0.47, s * 0.495], r: [-s * 0.08, 0, SL], ex });
-    A('susp_del', helix(0.058, 0.2, 5.5, 0.008), 'steel', { p: [sx(0.66), 0.66, s * 0.48], r: [-s * 0.08, 0, SL], ex });
-    A('susp_del', cylY(0.075, 0.02, 20), 'dark', { p: [sx(0.775), 0.775, s * 0.475], r: [-s * 0.08, 0, SL], ex });
-    A('susp_del', cylY(0.042, 0.03, 20), 'rubber', { p: [sx(0.795), 0.795, s * 0.473], r: [-s * 0.08, 0, SL], ex });          // apoyo de goma y tuerca (lo que se ve bajo el asiento)
-    A('susp_del', cylY(0.008, 0.03, 6), 'machined', { p: [sx(0.815), 0.815, s * 0.471], r: [-s * 0.08, 0, SL], ex });
-    A('susp_del', rbox(0.08, 0.16, 0.06, 0.015), 'iron', { p: [0, 0.27, s * 0.5], ex });
-    A('susp_del', tube([[0.0, 0.18, s * 0.53], [0.06, 0.2, s * 0.42], [0.12, 0.22, s * 0.32]], 0.016), 'steel', { ex });
-    A('susp_del', tube([[0.0, 0.18, s * 0.53], [-0.08, 0.2, s * 0.42], [-0.15, 0.22, s * 0.32]], 0.014), 'steel', { ex });
-  }
-  A('susp_del', tube([[0.05, 0.19, 0.47], [0.2, 0.21, 0.36], [0.22, 0.22, 0], [0.2, 0.21, -0.36], [0.05, 0.19, -0.47]], 0.011), 'steel');
-
-  // ════════ DIRECCIÓN (volante a la izquierda) ════════
-  const DZ = -0.33; // eje del puesto de conducción
-  A('direccion', cylZ(0.026, 0.62, 16), 'alu', { p: [0.16, 0.3, 0] });
-  for (const s of [1, -1]) {
-    A('direccion', cylZ(0.033, 0.07, 12), 'rubber', { p: [0.16, 0.3, s * 0.34] });
-    A('direccion', tube([[0.16, 0.3, s * 0.36], [0.15, 0.29, s * 0.45], [0.12, 0.28, s * 0.51]], 0.009), 'steel');
-  }
-  A('direccion', cylZ(0.034, 0.07, 16), 'alu', { p: [0.165, 0.31, -0.25] }); // caja del piñón
-  // columna: del volante baja casi vertical entre los pedales de embrague y freno hasta un fuelle en el piso (fotos);
-  // bajo el piso, un eje intermedio con crucetas va al piñón de la cremallera
-  A('direccion', tube([[0.283, 1.07, DZ], [0.33, 0.93, DZ], [0.385, 0.70, DZ], [0.43, 0.475, DZ]], 0.016, false, 30), 'dark');
-  A('direccion', tube([[0.31, 0.99, DZ], [0.36, 0.80, DZ]], 0.03, false, 6), 'plastic');                       // funda de la columna
-  A('direccion', rbox(0.05, 0.03, 0.09, 0.006), 'steel', { p: [0.372, 0.80, DZ], r: [0, 0, -0.22] });           // abrazadera bajo el tablero
-  A('direccion', new THREE.ConeGeometry(0.04, 0.05, 18), 'rubber', { p: [0.433, 0.478, DZ] });                  // fuelle en el piso
-  A('direccion', tube([[0.432, 0.45, DZ], [0.36, 0.40, -0.30], [0.22, 0.345, -0.26], [0.165, 0.33, -0.25]], 0.011, false, 24), 'steel');
-  for (const q of [[0.42, 0.44, -0.325], [0.2, 0.34, -0.256]]) A('direccion', new THREE.SphereGeometry(0.018, 10, 8), 'steel', { p: q });   // crucetas
-  { const sw = A('direccion', new THREE.TorusGeometry(0.19, 0.016, 10, 40), 'dark', { p: [0.29, 1.09, DZ] }); sw.lookAt(V(0.29 - 0.42, 1.09 + 0.9, DZ));
-    const hub = A('direccion', cylZ(0.04, 0.05, 16), 'dark', { p: [0.29, 1.085, DZ] }); hub.lookAt(V(0.29 - 0.42, 1.085 + 0.9, DZ));
-    for (const a of [0, 2.1, 4.2]) { const sp = A('direccion', rbox(0.17, 0.018, 0.012, 0.005), 'dark', { p: [0.29, 1.09, DZ] }); sp.lookAt(V(0.29 - 0.42, 1.09 + 0.9, DZ)); sp.rotateZ(a); sp.translateX(0.085); } }
 
   // (los pedales van más abajo: el de freno en brakes3d.js, el de embrague tras montar el motor y el acelerador en fuel3d.js)
 
@@ -261,22 +217,6 @@ export function buildVan(ctx) {
   A('silenciador', tube([[-2.13, 0.245, -0.2], [-2.2, 0.26, -0.25], [-2.34, 0.30, -0.27], [-2.46, 0.32, -0.27]], 0.02), 'steel');
   A('silenciador', cylX(0.025, 0.06, 18), 'chrome', { p: [-2.46, 0.32, -0.27] });                 // cola: foto de atrás
 
-  // ════════ SUSPENSIÓN TRASERA ════════
-  for (const s of [1, -1]) {
-    const z = s * 0.42;
-    for (let k = 0; k < 4; k++) {
-      const half = 0.47 - k * 0.09, yOff = -k * 0.01;
-      const path = new THREE.CatmullRomCurve3([V(-WB + half, 0.33 + yOff + k * 0.004, z), V(-WB, 0.225 + yOff, z), V(-WB - half, 0.33 + yOff + k * 0.004, z)], false, 'catmullrom', 0.5);
-      const leaf = new THREE.Shape(); leaf.moveTo(-0.004, -0.025); leaf.lineTo(0.004, -0.025); leaf.lineTo(0.004, 0.025); leaf.lineTo(-0.004, 0.025); leaf.lineTo(-0.004, -0.025);
-      A('susp_tras', new THREE.ExtrudeGeometry(leaf, { steps: 40, extrudePath: path }), 'steel');
-    }
-    A('susp_tras', cylZ(0.02, 0.06, 12), 'rubber', { p: [-WB + 0.47, 0.33, z] });
-    A('susp_tras', rbox(0.02, 0.09, 0.05, 0.006), 'steel', { p: [-WB - 0.48, 0.37, z], r: [0, 0, 0.15] });
-    A('susp_tras', rbox(0.04, 0.05, 0.05, 0.01), 'steel', { p: [-WB + 0.47, 0.375, z] });
-    A('susp_tras', cylY(0.02, 0.3, 12), 'dark', { p: [-WB - 0.12, 0.38, s * 0.36], r: [0, 0, 0.35] });
-    A('susp_tras', rbox(0.1, 0.03, 0.07, 0.008), 'steel', { p: [-WB, 0.215, z] });
-  }
-
   // ════════ SENSORES DEL CHASIS Y CABLEADO (esquemático) ════════
   // cable del velocímetro (mecánico): caja → tablero
   { const s0 = EL(...PARTS.s_veloc.sensor.at.eng);
@@ -309,6 +249,8 @@ export function buildVan(ctx) {
     }
   }
   root.add(out.ground);
+  const SUS = buildSuspension(ctx, { wheels: out.wheels, BR, DR, ground: out.ground });
+  ctx.setLevel('van');
 
   function update(theta, adv) {
     E.update(theta, adv);
@@ -341,7 +283,7 @@ export function buildVan(ctx) {
   }
   // ruedas con sus discos y tambores; adelante y atrás por separado (una rueda bloqueada no gira)
   function setWheels(aF, aR, aRL = aR) { out.wheels.forEach((w, i) => { w.rotation.z = i < 2 ? aF : i === 2 ? aR : aRL; }); BR.spinRotors(aF, aR, aRL); }   // traseras por separado: derecha, izquierda
-  return { update, tick, demos, eng, engine: E, setLines, ground: out.ground, brakes: BR, heater: HT, fuel: FU, drive: DR, cool: CO, elec: ELC, setWheels };
+  return { update, tick, demos, eng, engine: E, setLines, ground: out.ground, brakes: BR, heater: HT, fuel: FU, drive: DR, cool: CO, elec: ELC, sus: SUS, setWheels };
 }
 
 // Flecha "adelante" y lados (conductor a la izquierda) dibujados en el piso

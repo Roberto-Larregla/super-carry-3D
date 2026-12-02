@@ -216,6 +216,11 @@
 .rackhouse { fill: #949aa2; stroke: #5f656e; }
 .rack { fill: #d2d5d8; }
 .tierod { fill: none; stroke: #4b5057; stroke-width: 3; stroke-linecap: round; }
+.rackhouse-l { fill: none; stroke: #949aa2; stroke-width: 11; stroke-linecap: round; }
+.rack-l { fill: none; stroke: #d2d5d8; stroke-width: 4; stroke-linecap: round; }
+.boot-l { fill: none; stroke: #313439; stroke-width: 8; stroke-dasharray: 2 2; stroke-linecap: butt; }
+.lever { fill: none; stroke: #73787f; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+.frame-l { stroke: #7d848e; stroke-width: 6; opacity: .45; }
 .axisline { stroke: var(--ink-3); stroke-dasharray: 3 4; }
 .divider { stroke: var(--line); }
 .bodymount { fill: #7d848e; }

@@ -20,6 +20,7 @@ import { BK, FAILS } from './brakesim.js';
 import { MODES as HMODES, tempColor } from './heatersim.js';
 import { kgcm2 } from './motor.js';
 import { EFAILS, FUSES, FEEDNAME, KEYNAME, SHARED_FAILS } from './elecsim.js';
+import { SFAILS, STEER, TIRE, LOAD, TIREP, VEH, ROADS, treadOf, massProps, PSI_KPA, rrK } from './sussim.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -62,27 +63,27 @@ const TABS = [
   { id: 'escape', sys: 'escape', h: 'Cómo funciona: escape y catalizador', p: 'Los gases salen en pulsos 1-3-4-2, se tratan en el catalizador y se silencian antes de la cola.', mount: escape },
   { id: 'transmision', sys: 'transmision', h: 'Cómo funciona: embrague, caja y diferencial', p: 'La fuerza pasa del volante motor al disco de embrague, la caja la multiplica y el diferencial la reparte entre las ruedas traseras.', mount: transmision },
   { id: 'frenos', sys: 'frenos', h: 'Cómo funciona: frenos de doble circuito', p: 'El servofreno multiplica la fuerza del pie y la bomba tándem la convierte en presión: la cámara primaria alimenta los discos delanteros y la secundaria los tambores traseros.', mount: frenos },
-  { id: 'chasis', sys: 'chasis', h: 'Cómo funciona: dirección y suspensión', p: 'Cremallera adelante; McPherson adelante y paquetes de resortes atrás.', mount: chasis },
+  { id: 'chasis', sys: 'chasis', h: 'Cómo funciona: dirección y suspensión', p: 'El volante gira un piñón que corre una cremallera al lado del conductor; una varilla y la palanca central mueven las dos barras que giran las ruedas. Adelante, McPherson; atrás, el puente sobre paquetes de resortes.', mount: chasis, link: () => susLink() },
 ];
 const DIAG_OF_SYS = { calefaccion: 'refrigeracion' };
 const tabOfSys = sys => TABS.find(t => t.id === DIAG_OF_SYS[sys]) || TABS.find(t => t.sys === sys) || null;
 const BLURB = {
   motor: 'F10A de 970 cm³ y 4 cilindros, inclinado bajo los asientos', combustible: 'Estanque, bomba, carburador por dentro, acelerador y ahogador', electrico: 'Batería, carga, partida, encendido, luces, fusibles y radio',
   refrigeracion: 'Radiador, bomba de agua, ventilador y termostato', lubricacion: 'Bomba, filtro, cárter y bulbo de aceite', escape: 'Múltiple, catalizador, silenciador y cola',
-  transmision: 'Embrague, caja de 5 por dentro, palanca, cardán y diferencial', chasis: 'McPherson adelante, resortes atrás y cremallera', frenos: 'Discos adelante, tambores atrás y doble circuito',
+  transmision: 'Embrague, caja de 5 por dentro, palanca, cardán y diferencial', chasis: 'McPherson adelante, resortes atrás, la dirección completa y los neumáticos', frenos: 'Discos adelante, tambores atrás y doble circuito',
   carroceria: 'Furgón ciego, interior, asientos y parrilla', calefaccion: 'Caja, ventilador, toma de aire, salidas y mandos', sensores: 'Los 9 sensores e interruptores, con su cableado',
 };
 // Cada sistema abre su vista del modelo: los que ya están detallados tienen una propia; el resto se marca sobre el furgón completo.
-const SYSVIEW = { motor: 'eng', lubricacion: 'eng', frenos: 'brk', calefaccion: 'cal', combustible: 'ali', transmision: 'tra', refrigeracion: 'ref', electrico: 'ele' };
-const MODESYS = { eng: 'motor', brk: 'frenos', cal: 'calefaccion', ali: 'combustible', tra: 'transmision', ref: 'refrigeracion', ele: 'electrico' };
-const MODENAME = { eng: 'Motor', brk: 'Frenos', cal: 'Calefacción', ali: 'Alimentación', tra: 'Transmisión', ref: 'Refrigeración', ele: 'Eléctrico' };
+const SYSVIEW = { motor: 'eng', lubricacion: 'eng', frenos: 'brk', calefaccion: 'cal', combustible: 'ali', transmision: 'tra', refrigeracion: 'ref', electrico: 'ele', chasis: 'sus' };
+const MODESYS = { eng: 'motor', brk: 'frenos', cal: 'calefaccion', ali: 'combustible', tra: 'transmision', ref: 'refrigeracion', ele: 'electrico', sus: 'chasis' };
+const MODENAME = { eng: 'Motor', brk: 'Frenos', cal: 'Calefacción', ali: 'Alimentación', tra: 'Transmisión', ref: 'Refrigeración', ele: 'Eléctrico', sus: 'Suspensión' };
 const GRID = SYSTEMS.filter(sy => sy.id !== 'sensores');      // los sensores tienen su pestaña y aparecen en el sistema al que sirven
 
 // ═══════════ Visor 3D ═══════════
-const viewerEl = $('#viewer'), hud = $('#enghud'), bhud = $('#brkhud'), chud = $('#calhud'), ahud = $('#alihud'), thud = $('#trahud'), rhud = $('#refhud'), ehud = $('#elehud');
-let viewer, smap = null, quiet = false, ehKey = '', esimKey = '', bhKey = '', simKey = '', seqWas = null, chKey = '', csimKey = '', ahKey = '', asimKey = '', thKey = '', tsimKey = '', rhKey = '', rsimKey = '', guideKey = '';
+const viewerEl = $('#viewer'), hud = $('#enghud'), bhud = $('#brkhud'), chud = $('#calhud'), ahud = $('#alihud'), thud = $('#trahud'), rhud = $('#refhud'), ehud = $('#elehud'), shud = $('#sushud');
+let viewer, smap = null, quiet = false, ehKey = '', esimKey = '', bhKey = '', simKey = '', seqWas = null, chKey = '', csimKey = '', ahKey = '', asimKey = '', thKey = '', tsimKey = '', rhKey = '', rsimKey = '', guideKey = '', shKey = '', ssimKey = '';
 try {
-  viewer = createViewer(viewerEl, { labelLayer: $('#labels'), onSelect: onViewerSelect, onTick: (th, m) => m === 'eng' && renderHud(th), onBrake: r => onBrake(r), onHeat: r => onHeat(r), onFuel: r => onFuel(r), onDrive: r => onDrive(r), onCool: r => onCool(r), onElec: r => onElec(r), onEngine: (on, from, why) => { syncEngineUI(); if (why) toast(why, 6500); if (mode() === 'ele') { ehKey = ''; onElec(viewer.elecResult); } } });
+  viewer = createViewer(viewerEl, { labelLayer: $('#labels'), onSelect: onViewerSelect, onTick: (th, m) => m === 'eng' && renderHud(th), onBrake: r => onBrake(r), onHeat: r => onHeat(r), onFuel: r => onFuel(r), onDrive: r => onDrive(r), onCool: r => onCool(r), onElec: r => onElec(r), onSus: r => onSus(r), onEngine: (on, from, why) => { syncEngineUI(); if (why) toast(why, 6500); if (mode() === 'ele') { ehKey = ''; onElec(viewer.elecResult); } } });
   window.__viewer = viewer;
 } catch (err) {
   viewerEl.classList.add('nogl'); $('#viewer-msg').hidden = false; $('#dock').hidden = true; console.error(err);
@@ -329,7 +330,7 @@ function renderSys(sys) {
   const guests = all.filter(id => PARTS[id].sys !== sys && PARTS[id].serves !== sys && (PARTS[id].also || []).includes(sys));
   const tb = tabOfSys(sys), specs = SPECS.find(sp => sp.sys === sys), maint = MAINT.filter(m => m.sys === sys || (m.also || []).includes(sys)), faults = DIAG.filter(d => d.sys === sys);
   const J = [['s-piezas', 'Piezas'], tb && ['s-diag', 'Cómo funciona'], specs && ['s-datos', 'Datos'], maint.length && ['s-mant', 'Mantención'], faults.length && ['s-fallas', 'Fallas']].filter(Boolean);
-  const m = mode(), sim = { frenos: ['brk', 'brksim', ''], calefaccion: ['cal', 'calsim', ' cal'], combustible: ['ali', 'alisim', ' ali'], transmision: ['tra', 'trasim', ' tra'], refrigeracion: ['ref', 'refsim', ' ref'], electrico: ['ele', 'elesim', ' ele'] }[sys];
+  const m = mode(), sim = { frenos: ['brk', 'brksim', ''], calefaccion: ['cal', 'calsim', ' cal'], combustible: ['ali', 'alisim', ' ali'], transmision: ['tra', 'trasim', ' tra'], refrigeracion: ['ref', 'refsim', ' ref'], electrico: ['ele', 'elesim', ' ele'], chasis: ['sus', 'sussim', ' sus'] }[sys];
   const where = SYSVIEW[sys] ? (m === SYSVIEW[sys] ? 'vista detallada' : 'tiene vista detallada') : 'marcadas en el modelo';
   vDetail.innerHTML = vhead(SYS[sys].name, `${plural(own.length, 'pieza', 'piezas')}, ${where}`, true, sys) + `
     <p class="lead">${tb && tb.sys === sys ? tb.p : (BLURB[sys] || '') + '.'}</p>
@@ -350,6 +351,7 @@ function renderSys(sys) {
   if ($('#trasim')) { tsimKey = ''; viewer && updateTraSim(viewer.drive()); }
   if ($('#refsim')) { rsimKey = ''; viewer && updateRefSim(viewer.cool()); }
   if ($('#elesim')) { esimKey = ''; viewer && updateEleSim(viewer.elecResult); }
+  if ($('#sussim')) { ssimKey = ''; viewer && updateSusSim(viewer.susResult); }
 }
 const maintHTML = m => `<div class="mitem"><b><span class="dot" style="--c:${SYS[m.sys].color}"></span>${m.item}${m.urgent ? ' <span class="pill">Prioridad</span>' : ''}</b><span class="when">${m.every}</span><p>${m.note} ${srcBadge(m.src)}</p></div>`;
 const diagHTML = d => `<article class="dcard" style="--c:${SYS[d.sys].color}"><h5>${d.s}</h5><ol>${d.c.map(c => `<li>${c}</li>`).join('')}</ol><button type="button" class="btn ghost sm" data-part="${d.part}">Ver ${(PARTS[d.part].short || PARTS[d.part].name).replace(/\s*\(.*?\)/g, '').toLowerCase()}</button></article>`;
@@ -526,6 +528,7 @@ const VIEWS = {
   tra: [['iso', '3/4'], ['embrague', 'Embrague por dentro'], ['caja', 'Caja por dentro'], ['selector', 'Selector y cables'], ['palanca', 'Palanca'], ['cardan', 'Cardán'], ['dif', 'Diferencial por dentro'], ['arriba', 'Arriba'], ['abajo', 'Abajo']],
   ali: [['iso', '3/4'], ['carb', 'Carburador por dentro'], ['palancas', 'Palancas y piolas'], ['estanque', 'Estanque y bomba'], ['pedal', 'Pedal y ahogador'], ['arriba', 'Arriba'], ['abajo', 'Abajo']],
   ele: [['iso', '3/4'], ['tablero', 'Tablero'], ['fusibles', 'Caja de fusibles'], ['chapa', 'Chapa'], ['radio', 'Radio'], ['puerta', 'Parlante de la puerta'], ['antena', 'Antena'], ['bateria', 'Batería'], ['motor', 'Alternador y partida'], ['delante', 'Luces delanteras'], ['atras', 'Luces traseras']],
+  sus: [['iso', '3/4'], ['delantera', 'Suspensión delantera'], ['direccion', 'Dirección, por abajo'], ['volante', 'Volante'], ['rueda', 'Rueda delantera'], ['trasera', 'Suspensión trasera'], ['lado', 'Lado conductor'], ['frente', 'Frente'], ['abajo', 'Abajo']],
   ref: [['iso', '3/4'], ['radiador', 'Radiador'], ['termostato', 'Termostato'], ['bomba', 'Bomba y ventilador'], ['tapa', 'Tapa del radiador'], ['deposito', 'Depósito'], ['arriba', 'Arriba'], ['abajo', 'Abajo']],
 };
 function renderViews(m) { $('#tb-view').innerHTML = VIEWS[m].map(([v, t], i) => `<button type="button" data-v="${v}" aria-pressed="${i === 0}">${t}</button>`).join(''); }
@@ -537,7 +540,7 @@ const ENGSEGS = ['#tb-heng', '#tb-feng', '#tb-ceng', '#tb-eeng'];
 let engKey = '';
 function syncEngineUI() {
   if (!viewer) return;
-  syncRun(); syncHeat(); syncFuel(); syncDrive(); syncCool(); syncElec();
+  syncRun(); syncHeat(); syncFuel(); syncDrive(); syncCool(); syncElec(); syncSus();
   const st = viewer.coolState, k = [st.Te < 60, Math.round(st.amb), st.fail, st.heat.temp, st.heat.fan].join('|');
   if (k === engKey) return; engKey = k;
   for (const id of ENGSEGS) { const el = $(id); if (el) pressSeg(el, st.Te < 60 ? 'frio' : 'caliente'); }
@@ -575,6 +578,7 @@ const BCUTNOTE = {
   ali: 'Abre el carburador por la mitad (se mira desde el frente) y deja transparentes el estanque, la bomba, el filtro de aire, el cánister y la tapa del pedal.',
   ref: 'Abre el radiador y su tapa por la mitad, y deja transparentes el motor, la bomba y la caja del termostato.',
   ele: 'Abre la caja de fusibles: cada fusible se pinta según la corriente que pasa por él.',
+  sus: 'Abre la caja de dirección (cremallera y piñón) y los amortiguadores (pistón y aceite).',
 };
 const MODETOAST = {
   eng: ['Motor F10A en su lugar. Capas → Corte lo abre; Encender lo pone en marcha.', 'Motor F10A en su lugar, sin carrocería. Capas → Corte lo muestra por dentro y Encender lo pone en marcha.'],
@@ -583,6 +587,7 @@ const MODETOAST = {
   tra: ['Cambios pasa las marchas y muestra qué engranajes llevan la fuerza.', 'El tren motriz solo, del embrague a las ruedas, abierto en corte. En Cambios se enciende el motor, se pasan las marchas y se pisa el embrague: lo que lleva la fuerza se pinta naranjo. Taller simula fallas, una curva y una rueda sin agarre.'],
   ref: ['Manejo cambia la situación y el tiempo; Taller simula fallas, cambia el agua y prueba el termostato.', 'La refrigeración en su lugar, con el motor transparente. Frío, el agua da la vuelta por el motor hasta que el termostato abre y la deja pasar al radiador. En Manejo se elige la situación, la temperatura de afuera y lo rápido que pasa el tiempo; en Taller se simulan fallas, se cambia el agua paso a paso y se prueba el termostato en una olla.'],
   ele: ['Encender da la partida; Mandos tiene la llave, las luces y la radio, y Taller las fallas y la batería.', 'Todo lo eléctrico en su lugar, con la carrocería de fantasma. Encender da la partida: la batería tiene que alcanzar. Los puntos muestran por dónde va la corriente y cuánta. En Mandos están la llave, las luces, los intermitentes, la radio y los accesorios; en Taller se simulan fallas y se cambia la carga de la batería.'],
+  sus: ['Manejo gira el volante y elige el camino y la carga; Andar lo pone en movimiento.', 'La suspensión y la dirección completas, con la carrocería de fantasma. En Manejo se gira el volante, se elige el camino (lomos de toro, baches, calamina), la velocidad y la carga; Andar lo pone en movimiento y en curva se ve cómo se inclina. Taller simula fallas y cambia la presión de los neumáticos y la convergencia.'],
   ali: ['Acelerador mueve el pedal y el ahogador; Vista → Carburador por dentro lo abre.', 'La alimentación sola, del estanque al carburador. En Acelerador se pisa el pedal y se tira el ahogador; Vista → Carburador por dentro lo muestra en corte; Taller simula fallas.'],
 };
 // m: vista del modelo; focusPart: pieza a mostrar; opt.sys: sistema que la abre; opt.keep: no tocar la pila de fichas
@@ -595,8 +600,8 @@ function setMode(m, focusPart, opt = {}) {
   $$('[data-only]').forEach(el => el.hidden = !el.dataset.only.split(' ').includes(m));
   renderViews(m);
   $('#tb-explode').value = 0; $('#tb-explode-v').textContent = '0 %';
-  hud.hidden = m !== 'eng'; bhud.hidden = m !== 'brk'; chud.hidden = m !== 'cal'; ahud.hidden = m !== 'ali'; thud.hidden = m !== 'tra'; rhud.hidden = m !== 'ref'; ehud.hidden = m !== 'ele';
-  viewerEl.classList.toggle('is-eng', m === 'eng'); viewerEl.classList.toggle('is-brk', m === 'brk' || m === 'cal' || m === 'ali' || m === 'tra' || m === 'ref' || m === 'ele');
+  hud.hidden = m !== 'eng'; bhud.hidden = m !== 'brk'; chud.hidden = m !== 'cal'; ahud.hidden = m !== 'ali'; thud.hidden = m !== 'tra'; rhud.hidden = m !== 'ref'; ehud.hidden = m !== 'ele'; shud.hidden = m !== 'sus';
+  viewerEl.classList.toggle('is-eng', m === 'eng'); viewerEl.classList.toggle('is-brk', m === 'brk' || m === 'cal' || m === 'ali' || m === 'tra' || m === 'ref' || m === 'ele' || m === 'sus');
   $('#tb-bcut-note').textContent = BCUTNOTE[m] || '';
   pressSeg($('#tb-bcut'), viewer.state.bcut ? 'in' : 'none');
   if (m === 'eng') renderHud(viewer.state.theta, true);
@@ -615,6 +620,7 @@ function setMode(m, focusPart, opt = {}) {
   if (m === 'ali') { ahKey = ''; onFuel(viewer.fuel({ pedal: 0 })); }
   if (m === 'tra') { thKey = ''; resetDriveUI(); onDrive(viewer.drive()); }
   if (m === 'ref') { rhKey = ''; guideKey = ''; onCool(viewer.cool()); }
+  if (m === 'sus') { shKey = ''; ssimKey = ''; syncSusControls(); onSus(viewer.sus()); }
   if (m === 'ele') { ehKey = ''; esimKey = ''; const a = $('#tb-eacc'); if (a) { a.value = 0; $('#tb-eacc-v').textContent = '0 %'; } onElec(viewer.elec()); }
   engKey = ''; syncEngineUI();
   if (m !== 'ref') { const g = $('#guide'); if (g) g.hidden = true; }
@@ -720,7 +726,7 @@ const FAILTXT = {
 function updateSim(r) {
   const box = $('#brksim'); if (!box || !r) return;
   const ws = r.wear, hb = r.hb;
-  const key = [r.fail, Math.round(ws.pad * 10), hb.notches, hb.stretched, r.dsp, r.lockF, r.lockR].join('|');
+  const key = [r.fail, Math.round(ws.pad * 10), hb.notches, hb.stretched, r.dsp, r.lockF, r.lockR, Math.round(BK.mass)].join('|');
   if (key === simKey) return; simKey = key;
   const lim = (v, min, u = 'mm') => `${nf(v, 1)} ${u}${v < min ? ' <b class="bad">bajo el mínimo</b>' : ''}`;
   const wearTxt = ws.metal ? 'Las pastillas pasaron el mínimo: el respaldo de acero roza el disco, chirría y frena menos.'
@@ -734,6 +740,7 @@ function updateSim(r) {
       <div><dt>Balatas</dt><dd>${lim(ws.lining, BK.lining[1])} (nuevas 7,0; mínimo 3,0)</dd></div>
       <div><dt>Disco</dt><dd>${lim(ws.disc, BK.disc[1])} (nuevo 10; mínimo 8,5)</dd></div>
       <div><dt>Depósito</dt><dd>${ws.level > 0.05 ? `${nf(ws.level * 100)} % entre MIN y MAX` : 'En el MIN'}; bajó ${nf(ws.drop)} mL por el desgaste</dd></div>
+      <div><dt>Masa</dt><dd>${nf(BK.mass)} kg: el furgón con el conductor${massProps().m > VEH.m0 + 1 ? `, con ${nf(massProps().m - VEH.m0)} kg más de carga y pasajero (se cambian en Suspensión)` : ', sin carga (se carga en Suspensión)'}</dd></div>
       <div><dt>Freno de mano</dt><dd>${hbTxt} ${hb.outOfSpec ? '<b class="bad">Pasa de 8 muescas: ajustar el cable (manual).</b>' : 'El manual pide 3 a 8 muescas con 20 kg.'}</dd></div>
     </dl>
     <p class="muted">${wearTxt} A medida que se gastan pastillas y balatas, los pistones quedan más afuera y el nivel del depósito baja: un descenso leve es normal; uno rápido es una fuga (manual).</p>
@@ -1368,6 +1375,148 @@ function wireElec() {
   $('#tb-eflow').addEventListener('change', e => E({ showI: e.target.checked }));
 }
 
+// ═══════════ Vista Suspensión: volante, camino, carga, curvas, neumáticos y fallas ═══════════
+const R2D = 180 / Math.PI;
+const swTxt = (sw, long) => (Math.abs(sw) < 2 ? 'Recto' : `${nf(Math.abs(sw))}° ${sw > 0 ? (long ? 'a la izquierda' : 'izq.') : (long ? 'a la derecha' : 'der.')}`);
+const sliderOfSw = sw => Math.round(sw >= 0 ? -sw / STEER.swMax * 100 : sw / STEER.swMin * 100);
+const swOfSlider = v => (v <= 0 ? -v / 100 * STEER.swMax : v / 100 * STEER.swMin);
+const WHEELS = ['del. izq.', 'del. der.', 'tras. izq.', 'tras. der.'];
+const kgcol = (kg, cap) => (kg > cap ? '#d23a2e' : kg > cap * 0.9 ? '#e0a030' : '#2e9461');
+// lo que se ve en el indicador: el máximo de cada rueda en los últimos dos segundos (sobre la posición quieta con esta carga)
+const susPeak = { t: 0, F: 0, R: 0, B: 0 };
+function susLink() {
+  if (!viewer) return undefined;
+  return {
+    read() { return { r: viewer.susResult }; },
+    set(o) { const r = viewer.sus(o); if (mode() === 'sus') { onSus(r); syncSusControls(); } return r; },
+  };
+}
+function syncSus() {
+  const b = $('#tb-sus'); if (!b || !viewer) return;
+  const on = !!viewer.susState.moving;
+  b.setAttribute('aria-pressed', String(on));
+  b.innerHTML = (on ? IC.pause : IC.play) + `<span>${on ? 'Detener' : 'Andar'}</span>`;
+  b.setAttribute('aria-label', on ? 'Frenar hasta detenerse' : 'Andar a la velocidad elegida');
+}
+function syncSusControls() {
+  if (!viewer || !$('#tb-steer')) return;
+  const st = viewer.susState;
+  const rng = (sel, out, v, txt) => { const el = $(sel); if (el && document.activeElement !== el) { el.value = v; $(out).textContent = txt; } };
+  rng('#tb-steer', '#tb-steer-v', sliderOfSw(st.steer), swTxt(st.steer));
+  rng('#tb-sspeed', '#tb-sspeed-v', st.target, nf(st.target) + ' km/h');
+  rng('#tb-cargo', '#tb-cargo-v', LOAD.cargo, nf(LOAD.cargo) + ' kg');
+  rng('#tb-psif', '#tb-psif-v', TIREP.f, nf(TIREP.f) + ' psi');
+  rng('#tb-psir', '#tb-psir-v', TIREP.r, nf(TIREP.r) + ' psi');
+  rng('#tb-toe', '#tb-toe-v', st.toe, (st.toe > 0 ? '' : st.toe < 0 ? '−' : '') + nf(Math.abs(st.toe)) + ' mm');
+  pressSeg($('#tb-road'), st.road); pressSeg($('#tb-sfail'), st.fail);
+  $('#tb-high').checked = LOAD.high; $('#tb-pass').checked = LOAD.pass;
+  $('#tb-patch').checked = st.show.patch; $('#tb-spath').checked = st.show.path;
+  syncSus();
+}
+function onSus(r) {
+  if (!r || mode() !== 'sus') return;
+  const now = performance.now(), c0 = r.c0 || [0, 0, 0, 0];
+  if (now - susPeak.t > 2200) { susPeak.F = susPeak.R = susPeak.B = 0; susPeak.t = now; }
+  susPeak.F = Math.max(susPeak.F, Math.abs(r.c[0] - c0[0]), Math.abs(r.c[1] - c0[1]));
+  susPeak.R = Math.max(susPeak.R, Math.abs(r.c[2] - c0[2]), Math.abs(r.c[3] - c0[3]));
+  susPeak.B = Math.max(susPeak.B, Math.abs(r.zDyn || 0));
+  const key = [Math.round(r.sw / 3), r.moving, Math.round(r.v * 3.6), Math.round(r.ayF * 50), Math.round(r.ph * R2D * 5), r.kg.map(k => Math.round(k / 3)).join(','), r.bump.join(','), r.lifted.join(','), r.slide, r.fail, r.road,
+    Math.round(susPeak.F * 500), Math.round(susPeak.R * 500), r.clunk > 0, r.psi.join(','), Math.round(r.u * 1000), r.toe, LOAD.cargo, LOAD.high, LOAD.pass].join('|');
+  if (key !== shKey) { shKey = key; renderShud(r); syncSus(); }
+  updateSusSim(r);
+}
+function renderShud(r) {
+  const l = r.l, tg = r.tg, chips = [], tags = [], dL = Math.abs(l.dL * R2D), dR = Math.abs(l.dR * R2D), mp = r.mp;
+  const moving = r.v > 0.3, turning = !tg.straight, kmh = r.v * 3.6;
+  chips.push(`<span class="bh"><small>Volante</small><b>${swTxt(r.sw)}</b></span>`);
+  chips.push(`<span class="bh"><small>Ruedas izq. / der.</small><b>${nf(dL, 1)} / ${nf(dR, 1)}°</b></span>`);
+  chips.push(`<span class="bh${turning ? '' : ' opt'}"><small>Radio de giro</small><b>${turning ? nf(tg.R, 1) + ' m' : '—'}</b></span>`);
+  chips.push(`<span class="bh v"><small>Velocidad</small><b>${moving ? nf(kmh) + ' km/h' : 'Detenido'}</b></span>`);
+  if (moving && turning) chips.push(`<span class="bh"><small>Hacia afuera</small><b>${nf(Math.abs(r.ayF) / 9.81, 2)} g</b></span>`, `<span class="bh"><small>Inclinación</small><b>${nf(Math.abs(r.ph * R2D), 1)}°</b></span>`);
+  else if (moving) chips.push(`<span class="bh"><small>Ruedas del. / tras.</small><b>±${nf(susPeak.F * 1000)} / ${nf(susPeak.R * 1000)} mm</b></span>`, `<span class="bh opt"><small>Carrocería</small><b>±${nf(susPeak.B * 1000)} mm</b></span>`);
+  const kg = r.kg, cap = r.cap, overF = Math.max(kg[0], kg[1]) > Math.min(cap[0], cap[1]), overR = Math.max(kg[2], kg[3]) > Math.min(cap[2], cap[3]);   // en el teléfono, la carga sólo si pasa de lo que aguanta
+  chips.push(`<span class="bh p${overF ? '' : ' opt'}" style="--c:${kgcol(Math.max(kg[0], kg[1]), Math.min(cap[0], cap[1]))}"><small>Carga adelante</small><b>${nf(kg[0])} / ${nf(kg[1])} kg</b></span>`);
+  chips.push(`<span class="bh p${overR ? '' : ' opt'}" style="--c:${kgcol(Math.max(kg[2], kg[3]), Math.min(cap[2], cap[3]))}"><small>Carga atrás</small><b>${nf(kg[2])} / ${nf(kg[3])} kg</b></span>`);
+  let line;
+  if (moving && turning) line = `Curva de ${nf(tg.R, 1)} m a ${nf(kmh)} km/h: ${nf(Math.abs(r.ayF) / 9.81, 2)} g hacia afuera. La carrocería se inclina ${nf(Math.abs(r.ph * R2D), 1)}° y el peso pasa a las ruedas de ${r.ayF < 0 ? 'la derecha' : 'la izquierda'}.`;
+  else if (moving) line = r.road === 'plano' ? `A ${nf(kmh)} km/h por un camino plano: las ruedas casi no se mueven.` : `A ${nf(kmh)} km/h ${r.road === 'lomo' ? 'sobre lomos de toro' : r.road === 'bache' ? 'con baches a la derecha' : 'por calamina'}: la rueda sube y baja para seguir el camino, el resorte se comprime y el amortiguador frena el rebote; la carrocería se mueve mucho menos.`;
+  else if (Math.abs(r.sw) >= 2) line = `Volante ${swTxt(r.sw, true)}: la cremallera se corre ${nf(Math.abs(l.u * 1000))} mm, la palanca central gira ${nf(Math.abs(l.phi * R2D), 1)}° y las ruedas ${nf(dL, 1)}° y ${nf(dR, 1)}°: la de adentro gira más.`;
+  else line = 'Detenido: <b>Manejo</b> gira el volante y elige el camino y la carga; <b>Andar</b> lo pone en movimiento.';
+  if (r.fail !== 'ok') tags.push(`<span class="bt f">${SFAILS[r.fail].name}</span>`);
+  if (r.bump[0] || r.bump[1]) tags.push('<span class="bt w">Adelante llegó al tope de goma</span>');
+  if (r.bump[2] || r.bump[3]) tags.push('<span class="bt w">Atrás el puente toca los topes</span>');
+  const lifted = r.lifted.map((v, i) => (v ? WHEELS[i] : null)).filter(Boolean);
+  if (lifted.length) tags.push(`<span class="bt w">${lifted.length > 1 ? 'Se levantan las ruedas' : 'Se levanta la rueda'} ${lifted.join(' y ')}${lifted.length > 1 && r.lifted[0] === r.lifted[2] ? ': así se vuelca' : ''}</span>`);
+  if (r.slide) tags.push('<span class="bt w">Patina: no alcanza el agarre y el furgón se abre</span>');
+  const over = kg.map((k, i) => k > cap[i]).some(Boolean);
+  if (over) tags.push(`<span class="bt w">Neumático sobre lo que aguanta a ${nf(Math.max(...r.psi.filter((p, i) => kg[i] > cap[i])))} psi</span>`);
+  if (mp.used > VEH.payload) tags.push(`<span class="bt w">Sobre la carga útil: ${nf(mp.used)} de ${VEH.payload} kg</span>`);
+  if (r.clunk > 0) tags.push('<span class="bt w">Golpe seco en la suspensión delantera</span>');
+  if (r.fail === 'amort' && moving && susPeak.B > 0.012) tags.push('<span class="bt i">La carrocería sigue rebotando</span>');
+  if (r.fail === 'terminal' && Math.abs(r.sw) > 2) tags.push('<span class="bt i">El volante gira y las ruedas todavía no: juego</span>');
+  if (Math.abs(r.psi[0] - r.psi[1]) > 3 && moving) tags.push(`<span class="bt i">Tira hacia la ${r.psi[0] < r.psi[1] ? 'izquierda' : 'derecha'}</span>`);
+  shud.innerHTML = `<div class="bh-row">${chips.join('')}</div><p class="bh-line">${line}</p>${tags.length ? `<div class="bh-tags">${tags.join('')}</div>` : ''}`;
+  gauges(shud);
+}
+const SFAILTXT = {
+  amort: 'Los amortiguadores perdieron aceite o tienen las válvulas gastadas: ya no frenan el resorte. Después de un lomo de toro la carrocería sube y baja varias veces, la rueda rebota en la calamina y pierde agarre. En el modelo amortiguan una cuarta parte. Este furgón tiene los cuatro nuevos.',
+  terminal: 'Las rótulas de los terminales tienen juego: el volante gira unos grados antes de mover las ruedas, el furgón se va de un lado a otro en recta y la convergencia cambia sola, lo que gasta los neumáticos de adelante en serrucho. En este furgón ya están cambiados; el manual pide revisar la convergencia y el ángulo de giro después.',
+  rotula: 'La rótula de la bandeja tiene juego: en cada bache la mangueta golpea contra la bandeja (un «toc» seco) y la rueda cambia un poco su caída. Es peligrosa si se suelta: la rueda se dobla hacia afuera.',
+  estab: 'Los bujes de la barra estabilizadora están gastados: la barra se mueve suelta antes de torcerse. En curva el furgón se inclina más, y con una rueda en un hoyo se oye un golpeteo.',
+  espiral: 'El espiral del lado derecho se cortó: esa esquina queda unos 3 cm más abajo, el furgón se inclina y el puntal llega antes al tope. Se cambia el espiral (y se recomienda el del otro lado).',
+  resorte: 'Los paquetes de resortes perdieron su curva: atrás el furgón queda unos 3,5 cm más bajo y con poca carga ya se acerca a los topes; con carga los toca en cada lomo de toro.',
+  neumatico: 'El neumático delantero derecho tiene 14 psi: aguanta menos peso, su huella se alarga y se apoya en los bordes, la dirección se pone más dura y el furgón tira hacia ese lado. Cuesta más rodar y se gasta por los bordes.',
+};
+const WEARTXT = { parejo: 'parejo en toda la banda', bordes: 'en los dos bordes (le falta presión para la carga)', centro: 'al centro (le sobra presión)', convergencia: 'en el borde de afuera, en serrucho (convergencia muy cerrada)', divergencia: 'en el borde de adentro, en serrucho (convergencia abierta)', afuera: 'en el borde de afuera (caída)', adentro: 'en el borde de adentro (caída)' };
+function updateSusSim(r) {
+  const box = $('#sussim'); if (!box || !r || !viewer) return;
+  const key = [Math.round(r.sw / 10), r.fail, r.road, r.moving, Math.round(r.v * 3.6 / 5), r.psi.join(','), r.toe, LOAD.cargo, LOAD.high, LOAD.pass, r.kg.map(k => Math.round(k / 10)).join(','), r.slide].join('|');
+  if (key === ssimKey) return; ssimKey = key;
+  const l = r.l, tg = r.tg, mp = r.mp, dL = Math.abs(l.dL * R2D), dR = Math.abs(l.dR * R2D);
+  const fq = viewer.susFreq ? viewer.susFreq() : null, gap = viewer.susRearGap ? viewer.susRearGap() : null;
+  const steer = Math.abs(r.sw) < 2 ? `Volante al centro. Al girarlo, el piñón corre la cremallera hacia un lado; la varilla empuja la palanca central, que gira en su perno, y su otro brazo mueve las dos barras que van detrás del eje. Cada barra gira su mangueta alrededor del eje que va de la rótula al apoyo de arriba del puntal. De tope a tope, el volante da ≈ ${nf(STEER.turns, 1)} vueltas (estimado).`
+    : `Volante ${swTxt(r.sw, true)}: la cremallera se corrió ${nf(Math.abs(l.u * 1000))} mm y la palanca central giró ${nf(Math.abs(l.phi * R2D), 1)}°. La rueda de adentro gira ${nf(Math.max(dL, dR), 1)}° y la de afuera ${nf(Math.min(dL, dR), 1)}°: como la de adentro va por una curva más cerrada, tiene que doblar más, y los brazos de las manguetas, inclinados hacia adentro, lo hacen solos. Las cuatro ruedas giran alrededor de un mismo punto sobre la línea del eje trasero; la delantera de afuera traza un círculo de ${nf(tg.R, 1)} m de radio.${Math.abs(r.sw) > STEER.swMax * 0.97 || Math.abs(r.sw) > -STEER.swMin * 0.97 ? ' A tope: 34° y 28°, y 4,1 m de radio, como dice el manual.' : ''}`;
+  const tw = [0, 1, 2, 3].map(i => treadOf({ psi: r.psi[i], kg: r.kg[i], front: i < 2, toe: r.toe }));
+  const sag = r.c0 || [0, 0, 0, 0];
+  const capTxt = i => `${nf(r.kg[i])} kg; a ${nf(r.psi[i])} psi aguanta ${nf(r.cap[i])} kg${r.kg[i] > r.cap[i] ? ` <b class="bad">— le faltan ${nf(Math.ceil(TIRE.needPsi(r.kg[i])))} psi para esa carga</b>` : ''}`;
+  const rr = (rrK(30) - 1) * 100;
+  box.innerHTML = `<h4>En el modelo</h4>
+    <p>${steer}</p>
+    ${r.fail !== 'ok' ? `<p><b>${SFAILS[r.fail].name}.</b> ${SFAILTXT[r.fail]}</p>` : ''}
+    <dl class="kv">
+      <div><dt>Carga</dt><dd>${nf(mp.m)} kg en total: el furgón vacío con el conductor${LOAD.pass ? ', el acompañante' : ''}${LOAD.cargo ? ` y ${nf(LOAD.cargo)} kg atrás${LOAD.high ? ', apilados hasta el techo' : ''}` : ''}. Carga útil usada: ${nf(mp.used)} de ${VEH.payload} kg (con el conductor). Adelante va el ${nf(mp.front * 100)} %.</dd></div>
+      <div><dt>Cuánto baja</dt><dd>Con esta carga, adelante ${nf(Math.max(0, (sag[0] + sag[1]) / 2 * 1000))} mm y atrás ${nf(Math.max(0, (sag[2] + sag[3]) / 2 * 1000))} mm${gap != null ? `; atrás quedan ${nf(Math.max(0, gap * 1000))} mm hasta los topes de goma` : ''}.</dd></div>
+      ${fq ? `<div><dt>Rebote</dt><dd>Adelante ${nf(fq.f, 1)} y atrás ${nf(fq.r, 1)} veces por segundo: con más carga el resorte trasero rebota más lento. Los amortiguadores frenan cada rebote${r.fail === 'amort' ? ', aunque ahora casi no lo hacen' : ' y en dos o tres vueltas la carrocería queda quieta'}.</dd></div>` : ''}
+      <div><dt>Neumático del. izq.</dt><dd>${capTxt(0)}</dd></div><div><dt>Del. der.</dt><dd>${capTxt(1)}</dd></div>
+      <div><dt>Tras. izq.</dt><dd>${capTxt(2)}</dd></div><div><dt>Tras. der.</dt><dd>${capTxt(3)}</dd></div>
+      <div><dt>Huella</dt><dd>Adelante ≈ ${nf(tw[0].area * 1e4)} cm², atrás ≈ ${nf(tw[2].area * 1e4)} cm²: la presión del aire sostiene el peso, así que con menos presión o más carga la huella crece. Desgaste adelante: ${WEARTXT[tw[0].kind]}; atrás: ${WEARTXT[tw[2].kind]}.</dd></div>
+      <div><dt>Al rodar</dt><dd>${Math.abs(rr) < 1 ? 'La misma resistencia que con 26 psi.' : `${rr > 0 ? 'Cuesta un' : 'Cuesta un'} ${nf(Math.abs(rr))} % ${rr > 0 ? 'más' : 'menos'} rodar que con 26 psi (Transmisión usa lo mismo).`}</dd></div>
+      <div><dt>Convergencia</dt><dd>${nf(r.toe, 1)} mm (manual: 2–5 mm). Es lo único de la alineación que se ajusta, girando las barras; caída (1°) y avance (5°) vienen dados por las piezas.</dd></div>
+    </dl>
+    <p class="muted">En este furgón los cuatro amortiguadores, los terminales de la dirección y los bujes son nuevos (dato del dueño). Del manual: los ángulos de giro, el radio de giro, la alineación, el esquema de la dirección, los aprietes y la forma de las suspensiones. De la tabla de carga, lo que aguanta cada neumático. Estimados: el largo de las palancas de la dirección (elegido para dar 34°, 28° y 4,1 m), las vueltas del volante, la rigidez de resortes, neumáticos y barra, la amortiguación y las masas. Los movimientos son los reales; la carga en curva incluye lo que pasa por los centros de balanceo.</p>`;
+}
+const SUSDEMO = {
+  lomo: { road: 'lomo', target: 20, steer: 0 }, bache: { road: 'bache', target: 30, steer: 0 }, calamina: { road: 'calamina', target: 40, steer: 0 },
+  rotonda: { road: 'plano', target: 25, steer: 190 }, esquina: { road: 'plano', target: 10, steer: STEER.swMax },
+};
+function wireSus() {
+  const S = o => { const r = viewer.sus(o); onSus(r); syncSusControls(); engKey = ''; syncEngineUI(); return r; };
+  $('#tb-sus').addEventListener('click', () => { const was = viewer.susState.moving; const r = S({ moving: !was }); if (!was && !r.moving) toast('No partió el motor: revisar la batería en Eléctrico.', 4500); });
+  $('#tb-steer').addEventListener('input', e => { const sw = swOfSlider(+e.target.value); $('#tb-steer-v').textContent = swTxt(sw); const r = viewer.sus({ steer: sw }); onSus(r); });
+  segGroup($('#tb-road'), v => S({ road: v }));
+  $('#tb-sspeed').addEventListener('input', e => { const v = +e.target.value; $('#tb-sspeed-v').textContent = nf(v) + ' km/h'; viewer.sus({ target: v }); });
+  $('#tb-cargo').addEventListener('input', e => { const v = +e.target.value; $('#tb-cargo-v').textContent = nf(v) + ' kg'; onSus(viewer.sus({ load: { cargo: v } })); });
+  $('#tb-high').addEventListener('change', e => S({ load: { high: e.target.checked } }));
+  $('#tb-pass').addEventListener('change', e => S({ load: { pass: e.target.checked } }));
+  segGroup($('#tb-sdemo'), v => { closePop(); pressSeg($('#tb-sdemo'), ''); const r = S({ ...SUSDEMO[v], moving: true }); if (r.moving && isMobile()) toast('Detener frena; el resto se cambia en Manejo.', 3500); });
+  segGroup($('#tb-sfail'), v => { S({ fail: v }); if (v !== 'ok' && isMobile()) toast(`${SFAILS[v].name}: la explicación está en el panel de Suspensión.`, 4500); });
+  $('#tb-psif').addEventListener('input', e => { const v = +e.target.value; $('#tb-psif-v').textContent = nf(v) + ' psi'; onSus(viewer.sus({ psi: { f: v } })); });
+  $('#tb-psir').addEventListener('input', e => { const v = +e.target.value; $('#tb-psir-v').textContent = nf(v) + ' psi'; onSus(viewer.sus({ psi: { r: v } })); });
+  $('#tb-toe').addEventListener('input', e => { const v = +e.target.value; $('#tb-toe-v').textContent = (v < 0 ? '−' : '') + nf(Math.abs(v)) + ' mm'; onSus(viewer.sus({ toe: v })); });
+  $('#tb-patch').addEventListener('change', e => S({ show: { patch: e.target.checked } }));
+  $('#tb-spath').addEventListener('change', e => S({ show: { path: e.target.checked } }));
+}
+
 // ═══════════ Acerca de ═══════════
 const about = $('#about');
 $('#helpbtn').addEventListener('click', () => { if (about.showModal) about.showModal(); else about.setAttribute('open', ''); });
@@ -1389,5 +1538,5 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 render();
-if (viewer) { wireBrakes(); wireHeater(); wireFuel(); wireDrive(); wireCool(); wireElec(); }
+if (viewer) { wireBrakes(); wireHeater(); wireFuel(); wireDrive(); wireCool(); wireElec(); wireSus(); }
 window.__app = { showTab, openPart, openSys, setSheet, back, get state() { return { tab, stack: stack.map(e => e.t + ':' + e.id), sheet, focus: focusSys }; } };
