@@ -2,8 +2,10 @@
 // La silueta del costado es la misma curva con que se construye la carrocería 3D (body3d.js).
 import { s, svg, t } from '../svgkit.js';
 import { PARTS, SENSORS, STATUS } from '../data.js';
-import { engToWorld, WB, RW } from '../geom.js';
+import { engToWorld, WB, RW, TANK, COLUMN } from '../geom.js';
 import { sideProfile, BODY, TIRE as TIRE_D, FUEL_LID } from '../body3d.js';
+import { STEP, LOAD_Y } from '../floor3d.js';
+import { DECK } from '../shift3d.js';
 
 const K = 170;                                   // px por metro
 const X = x => 39 + (0.842 - x) * K;             // adelante a la izquierda (parachoques delantero en x = 39)
@@ -13,16 +15,6 @@ const W = 640, H = 774;
 const TIRE = TIRE_D.R;                           // radio exterior del 175/70 R13
 export const sensorWorld = id => { const at = PARTS[id].sensor.at; return at.w || engToWorld(at.eng); };
 
-function hull(pts) {
-  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo = [], up = [];
-  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
-  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
-  lo.pop(); up.pop(); return lo.concat(up);
-}
-const boxPts = (x0, x1, y0, y1, z0, z1) => { const o = []; for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) o.push([x, y, z]); return o; };
-const polyD = pts => 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L') + 'Z';
 const f1 = v => v.toFixed(1);
 // rectángulo en coordenadas del furgón (x adelante; v = z en planta o y en costado)
 const wrect = (g, x0, x1, v0, v1, Yf, cls, r = 0, extra = {}) => s('rect', { x: f1(X(Math.max(x0, x1))), y: f1(Math.min(Yf(v0), Yf(v1))), width: f1(Math.abs(x1 - x0) * K), height: f1(Math.abs(v1 - v0) * K), rx: r ? f1(r * K) : null, class: cls, ...extra }, g);
@@ -40,10 +32,12 @@ export function sensorMap(host, { onPick } = {}) {
   host.append(root);
   const g = s('g', {}, root);
 
-  // ——— volúmenes de referencia (proyectados desde el modelo) ———
-  const engPts = [...boxPts(-0.375, 0, -0.105, 0.178, -0.09, 0.09), ...boxPts(-0.375, 0, 0.178, 0.345, -0.1, 0.1), ...boxPts(-0.47, -0.375, 0.24, 0.31, -0.045, 0.045)].map(engToWorld);
-  const gbPts = [...boxPts(-0.92, -0.39, -0.09, 0.09, -0.085, 0.085)].map(engToWorld);
-  const proj = (pts, view) => hull(pts.map(p => view === 'top' ? [X(p[0]), YT(p[2])] : [X(p[0]), YS(p[1])]));
+  // ——— siluetas del motor y de la caja, sacadas del modelo 3D: planta [x, z] y costado [x, y] ———
+  const ENGT = [[-0.540, 0.145], [-0.634, 0.005], [-0.636, -0.012], [-0.582, -0.197], [-0.515, -0.259], [-0.395, -0.275], [-0.204, -0.261], [-0.191, -0.254], [-0.181, -0.229], [-0.136, 0.007], [-0.136, 0.144], [-0.169, 0.215], [-0.473, 0.215]];
+  const ENGS = [[-0.276, 0.657], [-0.402, 0.650], [-0.574, 0.607], [-0.636, 0.539], [-0.540, 0.252], [-0.497, 0.228], [-0.353, 0.220], [-0.164, 0.228], [-0.136, 0.252], [-0.136, 0.416], [-0.181, 0.607], [-0.191, 0.620]];
+  const GBT = [[-0.523, -0.114], [-0.523, 0.174], [-0.606, 0.168], [-0.668, 0.128], [-0.995, 0.128], [-1.040, 0.066], [-1.082, 0.066], [-1.082, -0.006], [-1.040, -0.006], [-0.995, -0.050], [-0.668, -0.050], [-0.598, -0.119]];
+  const GBS = [[-0.523, 0.226], [-0.523, 0.512], [-0.606, 0.508], [-0.668, 0.462], [-0.745, 0.470], [-0.752, 0.526], [-0.815, 0.526], [-0.980, 0.470], [-1.040, 0.406], [-1.082, 0.406], [-1.082, 0.334], [-1.040, 0.334], [-0.995, 0.240], [-0.668, 0.240], [-0.606, 0.232]];
+  const [tx, ty, tz] = TANK.p, [tw, th, td] = TANK.s;
 
   // ════════ PLANTA ════════
   t(g, 24, 24, 'Vista desde arriba', 'lbl-s strong');
@@ -54,22 +48,22 @@ export function sensorMap(host, { onPick } = {}) {
   s('path', { d: bumperPlan(-2.465, -2.225, 0.735, 0.12), class: 'm-trim' }, g);
   wrect(g, BODY.REAR, BODY.FRONT, -BODY.HW, BODY.HW, YT, 'm-body', 0.06);
   wrect(g, 0.259, 0.569, -0.55, 0.55, YT, 'm-glass', 0.03);                         // parabrisas (inclinado)
-  s('line', { x1: X(-0.62), y1: YT(0.68), x2: X(-0.62), y2: YT(-0.68), class: 'm-line dash' }, g);   // fin de la cabina
+  s('line', { x1: X(STEP.x), y1: YT(0.68), x2: X(STEP.x), y2: YT(-0.68), class: 'm-line dash' }, g);   // escalón: fin de la cabina
   for (const [x, z] of [[0, 0.605], [0, -0.605], [-WB, 0.6], [-WB, -0.6]]) wrect(g, x - TIRE, x + TIRE, z - 0.0875, z + 0.0875, YT, 'm-wheel', 0.025);
   for (const zs of [1, -1]) wrect(g, -0.52, -0.06, zs * 0.33 - 0.22, zs * 0.33 + 0.22, YT, 'm-seat', 0.035);
-  s('ellipse', { cx: X(0.30), cy: YT(-0.33), rx: 0.05 * K, ry: 0.19 * K, class: 'm-wheelsteer' }, g);
-  t(g, X(0.235), YT(-0.33) + 4, 'volante', 'lbl-xs muted', 'start');
-  s('path', { d: polyD(proj(engPts, 'top')), class: 'm-eng' }, g);
-  s('path', { d: polyD(proj(gbPts, 'top')), class: 'm-gb' }, g);
-  wrect(g, -1.58, -1.10, 0.05, 0.35, YT, 'm-tank', 0.03);
-  s('line', { x1: X(-0.92), y1: YT(0.02), x2: X(-1.66), y2: YT(0), class: 'm-prop' }, g);
+  s('ellipse', { cx: X(COLUMN.c[0]), cy: YT(COLUMN.c[2]), rx: 0.05 * K, ry: 0.19 * K, class: 'm-wheelsteer' }, g);
+  t(g, X(0.225), YT(-0.415) + 4, 'volante', 'lbl-xs muted', 'start');
+  s('path', { d: wpath(GBT, YT, true), class: 'm-gb' }, g);
+  s('path', { d: wpath(ENGT, YT, true), class: 'm-eng' }, g);
+  s('path', { d: wpath(TANK.plan, YT, true), class: 'm-tank' }, g);
+  s('line', { x1: X(-1.082), y1: YT(0.03), x2: X(-1.60), y2: YT(0), class: 'm-prop' }, g);
   wrect(g, FUEL_LID.x - 0.058, FUEL_LID.x + 0.058, BODY.HW - 0.01, BODY.HW + 0.012, YT, 'm-amber', 0.004);  // tapa de bencina (lado copiloto)
   t(g, X(FUEL_LID.x), YT(BODY.HW) - 6, 'tapa de bencina', 'lbl-xs muted', 'middle');
-  t(g, X(-0.20), YT(-0.17) + 4, 'motor', 'lbl-xs m-tag', 'middle');
-  t(g, X(-0.66), YT(0.22) + 3, 'caja', 'lbl-xs m-tag', 'middle');
-  t(g, X(-1.34), YT(0.20) + 4, 'estanque', 'lbl-xs m-tag', 'middle');
+  t(g, X(-0.36), YT(-0.205) + 4, 'motor', 'lbl-xs m-tag', 'middle');
+  t(g, X(-0.82), YT(0.09) + 3, 'caja', 'lbl-xs m-tag', 'middle');
+  t(g, X(tx + 0.15), YT(tz) + 4, 'estanque', 'lbl-xs m-tag', 'middle');
   // tablero y controlador (destino de las señales)
-  wrect(g, 0.36, 0.45, -0.49, -0.17, YT, 'm-dash', 0.018);
+  wrect(g, 0.364, 0.460, COLUMN.c[2] - 0.115, COLUMN.c[2] + 0.115, YT, 'm-dash', 0.018);
   wrect(g, 0.44, 0.56, 0.355, 0.445, YT, 'm-ctrl', 0.018);
 
   // ════════ COSTADO IZQUIERDO ════════
@@ -104,21 +98,22 @@ export function sensorMap(host, { onPick } = {}) {
   wrect(g, -1.936, -0.003, 1.817, 1.918, YS, 'm-trim', 0.03);
   for (let k = 0; k < 8; k++) { const c = -0.003 - 0.06 - (1.933 - 0.12) / 8 * (k + 0.5); wrect(g, c - 0.082, c + 0.082, 1.851, 1.886, YS, 'm-slot', 0.017); }
   // interior y sistemas
-  s('line', { x1: X(-0.62), y1: YS(0.63), x2: X(BODY.REAR), y2: YS(0.63), class: 'm-line dash' }, g);
+  s('path', { d: wpath([[0.10, DECK], [STEP.x, DECK], [STEP.foot, LOAD_Y], [BODY.REAR, LOAD_Y]], YS), class: 'm-line dash' }, g);   // plataforma de los asientos, escalón y piso de carga
   t(g, X(-2.25), YS(0.655), 'piso de carga', 'lbl-xs muted', 'end');
   s('line', { x1: 24, y1: YS(0), x2: W - 24, y2: YS(0), class: 'm-ground' }, g);
   for (const x of [0, -WB]) { s('circle', { cx: f1(X(x)), cy: f1(YS(RW)), r: f1(TIRE * K), class: 'm-wheel' }, g); s('circle', { cx: f1(X(x)), cy: f1(YS(RW)), r: f1(0.17 * K), class: 'm-hub' }, g); }
-  s('path', { d: polyD(proj(engPts, 'side')), class: 'm-eng' }, g);
-  s('path', { d: polyD(proj(gbPts, 'side')), class: 'm-gb' }, g);
-  wrect(g, -1.58, -1.10, 0.19, 0.39, YS, 'm-tank m-far', 0.024);
+  wrect(g, tx - tw / 2, tx + tw / 2, ty - th / 2, ty + th / 2, YS, 'm-tank m-far', 0.024);
+  s('path', { d: wpath(GBS, YS, true), class: 'm-gb' }, g);
+  s('path', { d: wpath(ENGS, YS, true), class: 'm-eng' }, g);
   wrect(g, -0.52, -0.06, 0.795, 0.895, YS, 'm-seat', 0.03);                              // cojín
   { const c = [-0.555, 1.13], a = 0.17, hw = 0.05, hh = 0.28;                            // respaldo inclinado
     const pts = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([u, v]) => [c[0] + u * Math.cos(a) - v * Math.sin(a), c[1] + u * Math.sin(a) + v * Math.cos(a)]);
     s('path', { d: wpath(pts, YS, true), class: 'm-seat' }, g); }
   wrect(g, 0.36, 0.45, 1.01, 1.12, YS, 'm-dash', 0.012);
   t(g, X(0.30), YS(1.31), 'tablero', 'lbl-xs muted', 'middle');
-  t(g, X(-0.22), YS(0.13), 'motor', 'lbl-xs m-tag', 'middle');
-  t(g, X(-1.34), YS(0.10), 'estanque', 'lbl-xs m-tag', 'middle');
+  t(g, X(-0.39), YS(0.115), 'motor', 'lbl-xs m-tag', 'middle');
+  t(g, X(-0.85), YS(0.15), 'caja', 'lbl-xs m-tag', 'middle');
+  t(g, X(tx), YS(0.14), 'estanque', 'lbl-xs m-tag', 'middle');
   t(g, X(-0.82), YS(1.33), 'corredera', 'lbl-xs muted', 'middle');
   t(g, X(-1.76), YS(1.33), 'sin vidrios (ciego)', 'lbl-xs muted', 'middle');
   t(g, X(0.842) + 2, YS(0.0) + 14, '← adelante', 'lbl-xs muted', 'start');

@@ -16,8 +16,8 @@ export const CK = {
   vSys: 3.4, resLow: 0.22, resFull: 0.6, resMax: 0.95, hoseEnd: 0.035,   // L; la manguera llega a 10 mm del fondo del depósito
   capKg: 0.9, cap: 0.9 * BAR_PER_KG, vac: 0.05,                         // tapa: 0,9 kg/cm² (manual) = 0,88 bar; válvula de vacío (bar)
   therm: { A: [82, 95], B: [88, 100] }, lift: 8,                         // °C y mm
-  pumpK: PUMP_K,                                                         // bomba y ventilador: ≈ 1,16 vueltas por vuelta del cigüeñal (poleas, motor.js)
-  qPump: 0.0135,                                                         // L/min por rpm de la bomba (estimado)
+  pumpK: PUMP_K,                                                         // bomba y ventilador: ≈ 0,90 vueltas por vuelta del cigüeñal (poleas, motor.js)
+  qPump: 0.0174, vFan: 1.16e-3,                                          // L/min por rpm de la bomba y m/s de aire en el panal por rpm del ventilador (estimados: 14 L/min y 1 m/s en ralentí)
   Ce: 30, Cr: 5,                                                         // kJ/K: motor (fierro, aluminio y agua) y radiador
   cp: 3.6 * 1.04 / 60,                                                   // kW/K por L/min de mezcla 50/50
   area: 0.488 * 0.24,                                                    // m² de panal
@@ -147,7 +147,7 @@ function sub(st, h) {
   let Qin = run ? (2 + n / 1000) + 0.95 * S.load * Pmax : st.soak;   // al apagar, el fierro caliente sigue entregando calor
   if (f === 'culata' && run) Qin *= 1.12;
   // aire por el panal: ventilador (con el carenado) más lo que entra al avanzar, por debajo del piso
-  const vf = 0.9e-3 * wp * (f === 'carenado' ? 0.22 : 1), vr = 0.06 * S.kmh / 3.6;
+  const vf = CK.vFan * wp * (f === 'carenado' ? 0.22 : 1), vr = 0.06 * S.kmh / 3.6;
   const v = vf + vr + 0.05;
   const Ca = 1.2 * CK.area * v * 1.005;
   const UA = 0.46 * Math.pow(v, 0.6) * (f === 'panal' ? 0.5 : 1);

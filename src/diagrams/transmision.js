@@ -1,4 +1,4 @@
-import { s, svg, t, callout, clamp, lerp, h, range, seg, button, readout } from '../svgkit.js';
+import { s, svg, t, callout, clamp, h, range, seg, button, readout } from '../svgkit.js';
 import { GEARS, REV, FINAL, TIRES, kmh } from '../data.js';
 
 const SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']; // validado para fondo claro (con leyenda y tabla)
@@ -31,21 +31,21 @@ export function transmision(root) {
   const pedal = s('path', { class: 'pedalarm' }, fc); s('circle', { cx: 30, cy: 12, r: 4, class: 'axle' }, fc);
   t(fc, 4, 108, 'motor →', 'lbl lbl-xs');
   callout(fc, 120, 40, 60, 160, 'Volante', 'middle');
-  callout(fc, 134, 190, 96, 204, 'Disco 180 mm', 'end');
+  callout(fc, 134, 190, 96, 204, 'Disco 190 mm', 'end');
   callout(fc, 150, 196, 160, 210, 'Plato de presión', 'start');
   callout(fc, 191, 104, 236, 90, 'Collarín');
   callout(fc, 226, 46, 262, 46, 'Horquilla');
   t(fc, 112, 12, 'Cable al pedal', 'lbl lbl-xs');
 
   // ═══ Caja ═══
-  const fg = svg(400, 250, 'Caja de cambios de 5 velocidades: eje primario, secundario y eje intermedio');
+  const fg = svg(400, 250, 'Caja de cambios de 5 velocidades: eje de entrada, eje principal y contraeje');
   const YM = 86, YC = 166, D = 80, K = 1.5;
   const pairs = [
     { id: 'in', x: 48, q: 1 / K, lbl: 'Entrada' },
     { id: '3', x: 118, q: 1.42 / K, lbl: '3.ª' },
     { id: '2', x: 178, q: 1.95 / K, lbl: '2.ª' },
     { id: '1', x: 238, q: 3.652 / K, lbl: '1.ª' },
-    { id: '5', x: 318, q: 0.8 / K, lbl: '5.ª' },
+    { id: '5', x: 368, q: 0.8 / K, lbl: '5.ª' },
   ].map(p => ({ ...p, rm: D * p.q / (1 + p.q), rc: D / (1 + p.q) }));
   s('line', { x1: 0, y1: YM, x2: 60, y2: YM, class: 'shaft' }, fg);
   const mainShaft = s('line', { x1: 62, y1: YM, x2: 398, y2: YM, class: 'shaft' }, fg);
@@ -63,17 +63,17 @@ export function transmision(root) {
     gearEls[p.id] = [gm, gc];
   });
   // retroceso con piñón loco
-  const rm = s('rect', { x: 359, y: YM - 30, width: 18, height: 60, rx: 3, class: 'gearbox-g' }, fg);
-  const rc = s('rect', { x: 359, y: YC - 20, width: 18, height: 40, rx: 3, class: 'gearbox-g' }, fg);
-  const idler = s('rect', { x: 381, y: 108, width: 12, height: 38, rx: 3, class: 'gearbox-g idler' }, fg);
-  t(fg, 372, 242, 'R', 'lbl lbl-xs strong', 'middle');
+  const rm = s('rect', { x: 291, y: YM - 30, width: 18, height: 60, rx: 3, class: 'gearbox-g' }, fg);
+  const rc = s('rect', { x: 291, y: YC - 20, width: 18, height: 40, rx: 3, class: 'gearbox-g' }, fg);
+  const idler = s('rect', { x: 313, y: 108, width: 12, height: 38, rx: 3, class: 'gearbox-g idler' }, fg);
+  t(fg, 300, 242, 'R', 'lbl lbl-xs strong', 'middle');
   gearEls.R = [rm, rc, idler];
   // sincronizadores
-  const syn = { '34': { x: 83, l: '3', r: 'in' }, '12': { x: 208, l: '2', r: '1' }, '5R': { x: 343, l: '5', r: 'R' } };
+  const syn = { '34': { x: 83, l: 'in', r: '3' }, '12': { x: 208, l: '2', r: '1' }, '5R': { x: 341, l: 'R', r: '5' } };
   for (const k in syn) syn[k].el = s('rect', { x: syn[k].x - 6, y: YM - 16, width: 12, height: 32, rx: 2, class: 'sync' }, fg);
   t(fg, 4, 40, '← del embrague', 'lbl lbl-xs');
   t(fg, 398, 40, 'al cardán →', 'lbl lbl-xs', 'end');
-  t(fg, 398, 206, 'Eje intermedio', 'lbl lbl-xs', 'end');
+  t(fg, 83, 183, 'Contraeje', 'lbl lbl-xs', 'middle');
   t(fg, 200, 14, 'Engranajes locos en el eje principal; el sincronizador elegido los une al eje', 'lbl lbl-xs', 'middle');
 
   // ═══ Diferencial ═══
@@ -167,7 +167,7 @@ export function transmision(root) {
     h('h4', { class: 'subh' }, 'Embrague'),
     h('figure', { class: 'fig' }, fc), rdC, h('div', { class: 'controls' }, pedC),
     h('h4', { class: 'subh' }, 'Caja de cambios'),
-    h('figure', { class: 'fig' }, fg, h('figcaption', {}, 'Esquema de principio con las relaciones de fábrica (UK). La 4.ª es directa: el sincronizador une la entrada con el eje principal y el eje intermedio gira en vacío. El tamaño de los engranajes está dibujado en proporción a cada relación.')),
+    h('figure', { class: 'fig' }, fg, h('figcaption', {}, 'Esquema de principio con las relaciones de fábrica; los engranajes van en el orden de la caja. La 4.ª es directa: el sincronizador une la entrada con el eje principal y el contraeje gira en vacío. El tamaño de los engranajes está dibujado en proporción a cada relación.')),
     rdG, h('div', { class: 'controls' }, gearC, rpmC, tireC),
     h('h4', { class: 'subh' }, 'Velocidad en cada marcha'),
     h('figure', { class: 'fig chart' }, legend, fch, h('figcaption', {}, 'Velocidad = rpm ÷ (relación × 5,125) × circunferencia del neumático. Con sus 175/70 R13 da unos 25,9 km/h cada 1.000 rpm en 5.ª; con el 155 R12 de fábrica, 24,9 (la prueba de 1986 midió 24,8). Toca el gráfico para leer valores.'), tblBtn, tableWrap),
@@ -219,7 +219,7 @@ export function transmision(root) {
     const v = r ? kmh(st.rpm, r, st.tire) : 0;
     rdG.innerHTML = g === 'N' ? '<b>Neutro.</b> Los engranajes giran locos sobre el eje principal: ningún sincronizador los une, no sale fuerza al cardán.' :
       `<b>${g === 'R' ? 'Retroceso' : g + '.ª'}: relación ${fmt2(r)} × diferencial 5,125 = ${fmt2(r * FINAL)} : 1.</b> A ${Math.round(st.rpm).toLocaleString('es-CL')} rpm: ${g === 'R' ? '' : '≈'}${Math.round(v)} km/h${g === 'R' ? ' hacia atrás' : ''} (${fmt1(kmh(1000, r, st.tire))} km/h cada 1.000 rpm).` +
-      `<span class="sub">${g === '4' ? 'Directa: entrada y salida giran igual.' : g === '5' ? 'Sobremarcha: la salida gira más rápido que el motor (0,795), baja las rpm en carretera.' : g === 'R' ? 'Un piñón loco invierte el sentido de giro.' : 'La fuerza pasa por el eje intermedio y vuelve al eje principal por el par elegido.'}</span>`;
+      `<span class="sub">${g === '4' ? 'Directa: entrada y salida giran igual.' : g === '5' ? 'Sobremarcha: la salida gira más rápido que el motor (0,795), baja las rpm en carretera.' : g === 'R' ? 'Un piñón loco invierte el sentido de giro.' : 'La fuerza pasa por el contraeje y vuelve al eje principal por el par elegido.'}</span>`;
     // diferencial
     const propRpm = g === 'N' ? 0 : st.rpm / r * clamp1;
     const crown = propRpm / FINAL;

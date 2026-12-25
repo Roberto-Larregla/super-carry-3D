@@ -6,7 +6,9 @@
 // Ejes: x adelante, y arriba, z a la derecha (acompañante). Origen: eje delantero, a nivel del suelo.
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
-import { WB, RW } from './geom.js';
+import { WB, RW, PCD, STUD0 } from './geom.js';
+import { tireGeo } from './tire3d.js';
+import { flank } from './frame3d.js';
 
 export const BODY = {
   HW: 0.685,      // medio ancho de los costados bajo la cintura (fotos: 1,34–1,37 m en los extremos; ficha UK: 1,40 m)
@@ -18,6 +20,7 @@ export const BODY = {
 };
 export const WIPER_Y = 1.138;   // altura de los ejes de los limpiaparabrisas (foto de frente)
 const R_FRONT = 0.095, R_REAR = 0.075;   // radio de las esquinas verticales del frente y de la cola (fotos 3/4)
+export const RECESS = { y0: 0.822, y1: 0.999, w0: 0.233, w1: 0.286, d: 0.0300 };   // hueco donde va la patente de atrás (foto): alturas, medio ancho abajo y arriba, y hondura (aprox.)
 export const FUEL_LID = { x: -0.40, y: 0.535, z: 1 };   // tapa de bencina (foto 3/4 del lado derecho)
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -43,8 +46,8 @@ export function sideProfile() {
   // vidrio del portalón: de 1,66 a 1,18 m sobre la cara trasera curva
   for (const [x, y] of [[-2.272, 1.664], [-2.281, 1.648], [-2.291, 1.630], [-2.305, 1.592], [-2.320, 1.554], [-2.349, 1.474], [-2.377, 1.394], [-2.396, 1.315], [-2.411, 1.235], [-2.416, 1.208], [-2.420, 1.180]]) P(x, y, 'rw', 'rw');
   P(-2.424, 1.158, 'rear');
-  for (const [x, y] of [[-2.432, 1.076], [-2.4365, 1.036], [-2.439, 0.98], [-2.441, 0.927], [-2.4413, 0.872], [-2.4415, 0.818], [-2.442, 0.748], [-2.442, 0.60], [-2.442, 0.47]]) P(x, y, 'rear');
-  quad([-2.442, 0.47], [-2.442, 0.410], [-2.40, 0.410], 3, 'rear');
+  for (const [x, y] of [[-2.432, 1.076], [-2.4365, 1.036], [-2.4382, RECESS.y1], [-2.439, 0.98], [-2.441, 0.927], [-2.4413, 0.872], [-2.4415, RECESS.y0], [-2.4415, 0.818], [-2.442, 0.748], [-2.442, 0.60], [-2.442, 0.47]]) P(x, y, 'rear');
+  quad([-2.442, 0.432], [-2.442, 0.410], [-2.432, 0.410], 3, 'rear');                                  // orilla de abajo: angosta, porque la rueda de repuesto queda justo detrás
   P(-2.135, 0.411, 'bot');
   // paso de rueda trasero, de atrás hacia adelante (medido)
   for (const [x, y] of [[-2.126, 0.426], [-2.116, 0.465], [-2.101, 0.525], [-2.068, 0.585], [-2.019, 0.625], [-1.96, 0.642], [-1.881, 0.647], [-1.781, 0.645], [-1.722, 0.630], [-1.672, 0.601], [-1.631, 0.561], [-1.601, 0.512], [-1.580, 0.453], [-1.550, 0.400], [-1.505, 0.378]]) P(x, y, 'arch');
@@ -68,8 +71,8 @@ function chain(list) { // [[x, y]...] monótono en y → función y → x
   };
 }
 const iRoof0 = PROF.findIndex(p => p.tag === 'roof' && p.x < -0.10), iRoof1 = PROF.findIndex(p => p.x < -2.12);
-const xFront = chain(PROF.slice(1, iRoof0 + 1).map(p => [p.x, p.y]));
-const xRear = chain(PROF.slice(iRoof1, PROF.findIndex(p => p.tag === 'bot' && p.x < -2.0)).map(p => [p.x, p.y]));
+export const xFront = chain(PROF.slice(1, iRoof0 + 1).map(p => [p.x, p.y]));
+export const xRear = chain(PROF.slice(iRoof1, PROF.findIndex(p => p.tag === 'bot' && p.x < -2.0)).map(p => [p.x, p.y]));
 const L_END = 0.45;
 const wMid = y => BODY.HW - 0.115 * Math.pow(clamp((y - BODY.BELT) / (BODY.GUT - BODY.BELT), 0, 1.06), 1.3);
 const tEnd = y => 0.02 + 0.055 * sst(1.10, 1.70, y);
@@ -89,7 +92,9 @@ const tiltX = (x, y, s) => -s * Math.atan(-dwdy(x, y));    // giro en x para ali
 
 // ancho de los vanos vidriados (gomas incluidas) según las fotos de frente y de atrás
 const wsHalf = y => halfW(xFront(y), y) - lerp(0.07, 0.035, sst(1.18, 1.55, y));
-const rwHalf = y => halfW(xRear(y), y) - 0.066;
+export const rwHalf = y => halfW(xRear(y), y) - 0.066;
+
+export const WIN = [[0.404, 1.195], [0.090, 1.617], [-0.396, 1.610], [-0.390, 1.184]];   // ventana de la puerta delantera
 
 // ——— utilidades 2D ———
 function roundedPoly(pts, r) { // polígono con esquinas redondeadas → THREE.Path
@@ -189,6 +194,7 @@ export function buildBody(ctx) {
     if (a !== null || c !== null) bArr[i] = -(a ?? c);       // negativo = marca de borde (se usa su valor absoluto)
   }
   const cowlB = wsHalf(1.18);
+  const recB = i => { const p = PROF[i]; return p.tag === 'rear' && p.y > RECESS.y0 - 1e-6 && p.y < RECESS.y1 + 1e-6 ? lerp(RECESS.w0, RECESS.w1, (p.y - RECESS.y0) / (RECESS.y1 - RECESS.y0)) : 0; };   // borde del hueco de la patente
   const rows = []; const BEV = 5;
   for (let k = BEV; k >= 1; k--) rows.push({ f: k / BEV, s: -1 });
   for (const m of ['-M', '-br', '-b', '-h', '0', '+h', '+b', '+br', '+M']) rows.push({ m });
@@ -197,7 +203,7 @@ export function buildBody(ctx) {
   const pos = [], nor = [];
   for (let i = 0; i < n; i++) {
     const q = Q[i], R = Rr[i], M = MID[i];
-    let b = bArr[i] === null ? (PROF[i].tag === 'cowl' ? cowlB : M * 0.8) : Math.abs(bArr[i]);
+    let b = bArr[i] === null ? recB(i) || (PROF[i].tag === 'cowl' ? cowlB : M * 0.8) : Math.abs(bArr[i]);
     b = Math.min(b, M - 0.014); const br = Math.min(b + 0.022, M - 0.002);
     const zOf = { '-M': -M, '-br': -br, '-b': -b, '-h': -b / 2, '0': 0, '+h': b / 2, '+b': b, '+br': br, '+M': M };
     const wn = [sideN(q.x, q.y, -1), sideN(q.x, q.y, 1)];
@@ -217,6 +223,7 @@ export function buildBody(ctx) {
       const a = i * NR + j, b = i2 * NR + j, c = i2 * NR + j + 1, d = i * NR + j + 1;
       const inMid = j >= J['-M'] && j < J['+M'];
       if ((tag === 'bot' || tag === 'arch') && inMid) continue;
+      if (recB(i) && recB(i2) && j >= J['-b'] && j < J['+b']) continue;          // hueco de la patente: su fondo va en doors3d.js
       let dst = idx.paint;
       if (openSeg) {
         if (j >= J['-b'] && j < J['+b']) { glassTri.push([i, i2, j]); continue; }
@@ -262,6 +269,11 @@ export function buildBody(ctx) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); g.setIndex(I2); g.computeVertexNormals();
       B(g, kind, kind, { double: true });
     }
+    // labio del sello: del borde del hueco hasta el vidrio
+    const E = new Map(), lp = [], li = [];
+    for (const [i, i2, j] of glassTri) for (const [a, b] of [[[i, j], [i2, j]], [[i2, j], [i2, j + 1]], [[i2, j + 1], [i, j + 1]], [[i, j + 1], [i, j]]]) { const u = a[0] * NR + a[1], v = b[0] * NR + b[1], key = Math.min(u, v) + '_' + Math.max(u, v); if (E.has(key)) E.delete(key); else E.set(key, [a, b]); }
+    for (const par of E.values()) { const o = lp.length / 3; for (const [ii, jj] of par) { const k = (ii * NR + jj) * 3, q = Q[ii]; lp.push(pos[k], pos[k + 1], pos[k + 2], pos[k] - q.nx * 0.0065, pos[k + 1] - q.ny * 0.0065, pos[k + 2]); } li.push(o, o + 1, o + 3, o, o + 3, o + 2); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); lg.setIndex(li); lg.computeVertexNormals(); B(lg, 'trim', 'trim', { double: true });
   }
 
   // ════════ cara delantera: la misma malla del casco, interpolada, para pegarle marcos, ópticas, emblema y juntas ════════
@@ -316,8 +328,7 @@ export function buildBody(ctx) {
   };
 
   // ════════ costados: superficie con ventana de la puerta y paneles estampados en relieve ════════
-  const winPts = [[0.404, 1.195], [0.090, 1.617], [-0.396, 1.610], [-0.390, 1.184]];
-  const winPath = () => roundedPoly(winPts, [0.035, 0.05, 0.03, 0.03]);
+  const winPath = () => roundedPoly(WIN, [0.035, 0.05, 0.03, 0.03]);
   // paneles de la corredera y del costado trasero: contorno exterior (base) e interior (meseta), en relieve ~8 mm
   const PNL = [
     { o: [[-0.590, 1.130], [-0.590, 1.618], [-1.415, 1.618], [-1.415, 1.130]], i: [[-0.659, 1.204], [-0.659, 1.537], [-1.349, 1.537], [-1.349, 1.204]], ro: 0.06, ri: 0.025 },
@@ -327,8 +338,16 @@ export function buildBody(ctx) {
   const sideShape = new THREE.Shape(Q.map(q => new THREE.Vector2(q.x, q.y)));
   sideShape.holes.push(winPath(), ...PNL.map(p => roundedPoly(p.o, p.ro)));
   const sideBase = tess(new THREE.ShapeGeometry(sideShape, 8), 0.07);
+  // cinta de 1 cm por detrás de cada unión entre paños, para que no asome luz por las rendijas
+  const ribbon = (C, s, out) => {
+    const P = C.flatMap((p, i) => { const q = C[(i + 1) % C.length], n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.03)); return Array.from({ length: n }, (_, k) => [lerp(p.x, q.x, k / n), lerp(p.y, q.y, k / n)]); }), N = P.length, pos = [], nor = [], idx = [];
+    P.forEach((p, i) => { const a = P[(i + N - 1) % N], b = P[(i + 1) % N], t = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(...t) || 1; for (const e of [-0.005, 0.005]) { const x = p[0] - t[1] / L * e, y = p[1] + t[0] / L * e, n = sideN(x, y, s); pos.push(...onSide(x, y, s, out - 0.0010).toArray()); nor.push(n.x, n.y, n.z); }
+      const c = i * 2, d = (i + 1) % N * 2; idx.push(c, d, c + 1, c + 1, d, d + 1); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+  };
   for (const s of [1, -1]) {
-    B(mapToSide(sideBase.clone(), s), 'paint', 'paint');
+    for (const [c, o] of [[Q.map(q => new THREE.Vector2(q.x, q.y)), 0], ...PNL.flatMap(p => [[roundedPoly(p.o, p.ro).getPoints(8), 0], [roundedPoly(p.i, p.ri).getPoints(8), 0.008]])]) B(ribbon(c, s, o), 'paint', 'paint', { double: true });
+    B(mapToSide(sideBase.clone(), s), 'paint', 'paint', { double: true });                 // desde abajo se ve por dentro
     for (const p of PNL) {
       // talud: anillo entre el contorno exterior (uv.x = 0) y el interior (uv.x = 1)
       const outer = roundedPoly(p.o, p.ro), inner = roundedPoly(p.i, p.ri);
@@ -368,11 +387,11 @@ export function buildBody(ctx) {
   // ════════ nervios del techo, a lo largo (dato del dueño): siguen el abombado ════════
   { const roofY = (x, z) => lerp(1.762, 1.756, (-0.14 - x) / 1.96) + bulgeOut(x, 1.76, z) + 0.0008;
     const WR = 0.05, HR = 0.009, NXs = 44, NZs = 8;
-    for (const zc of [-0.37, -0.13, 0.13, 0.37]) {
+    for (const zc of [-0.415, -0.249, -0.083, 0.083, 0.249, 0.415]) {                      // seis, en la lámina 98 del catálogo
       const P2 = [], I2 = [];
       for (let a = 0; a <= NXs; a++) {
         const x = lerp(-0.16, -2.10, a / NXs), taper = Math.min(1, Math.min(a, NXs - a) / 3);
-        for (let c = 0; c <= NZs; c++) { const t = c / NZs * 2 - 1, z = zc + t * WR / 2; P2.push(x, roofY(x, z) + HR * taper * (1 - t * t) ** 2, z); }
+        for (let c = 0; c <= NZs; c++) { const t = c / NZs * 2 - 1, z = zc + t * WR / 2; P2.push(x, roofY(x, z) + HR * taper * (1 - t * t) ** 2 - 0.003 * t * t - 0.0025 * (1 - taper), z); }
         if (a) for (let c = 0; c < NZs; c++) { const p0 = (a - 1) * (NZs + 1) + c, p1 = a * (NZs + 1) + c; I2.push(p0, p1 + 1, p0 + 1, p0, p1, p1 + 1); }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); g.setIndex(I2); g.computeVertexNormals();
@@ -480,12 +499,22 @@ export function buildBody(ctx) {
     sh.moveTo(back, -zO); sh.lineTo(xFace - rr, -zO); sh.quadraticCurveTo(xFace, -zO, xFace, -zO + rr);
     sh.lineTo(xFace, zO - rr); sh.quadraticCurveTo(xFace, zO, xFace - rr, zO); sh.lineTo(back, zO);
     sh.lineTo(back, zI); sh.lineTo(xIn - 0.05, zI); sh.quadraticCurveTo(xIn, zI, xIn, zI - 0.06);
-    sh.lineTo(xIn, -zI + 0.06); sh.quadraticCurveTo(xIn, -zI, xIn - 0.05, -zI); sh.lineTo(back, -zI); sh.lineTo(back, -zO);
+    for (let k = 1; k <= 16; k++) sh.lineTo(xIn, lerp(zI - 0.06, -zI + 0.06, k / 16));      // en tramos, para que siga la curva de la cara
+    sh.quadraticCurveTo(xIn, -zI, xIn - 0.05, -zI); sh.lineTo(back, -zI); sh.lineTo(back, -zO);
     const g = new THREE.ExtrudeGeometry(sh, { depth: h - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bs, bevelSegments: 5, curveSegments: 10 });
     g.rotateX(-Math.PI / 2); g.translate(0, y - h / 2 + bt, 0);
     return g;
   };
-  B(bumper(BODY.BUMPF, 0.585, 0.69, 0.668, BODY.FRONT + 0.002, 0.318, 0.554, 0.13), 'plastic', 'trim');   // plástico gris oscuro, más claro que los marcos (foto)
+  const bumpF = bumper(BODY.BUMPF, 0.585, 0.69, 0.668, BODY.FRONT + 0.002, 0.318, 0.554, 0.13);
+  { // su lado de adentro se apoya en la lata: nada queda metido en la cabina
+    const p = bumpF.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k), z = p.getZ(k), s = Math.sign(z) || 1, dx = rowAt(FI[0], z, 0.0015).P.x - x, dz = halfW(Math.min(x, 0.598), 0.6) + 0.0015 - Math.abs(z);
+      if (dx > 0 && dz > 0) { if (dx < dz) p.setX(k, x + dx); else p.setZ(k, z + s * dz); }
+    }
+    p.needsUpdate = true;
+  }
+  B(bumpF, 'plastic', 'trim');   // plástico gris oscuro, más claro que los marcos (foto)
   B(rbox(0.01, 0.042, 0.62, 0.006), 'rubber', 'trim', { p: [BODY.BUMPF - 0.004, 0.443, 0] });           // ranura baja al centro (foto)
   for (const s of [1, -1]) {
     lamp(B(rbox(0.008, 0.05, 0.118, 0.008), 'amber', 'lamp', { part: 'luces', p: [BODY.BUMPF + 0.002, 0.572, s * 0.472] }), 'turnF', s);
@@ -524,16 +553,18 @@ export function buildBody(ctx) {
     B(tube(gp, 0.006, false, 48), 'paint', 'paint');
     // forro oscuro de los pasos de rueda: sigue el borde medido hacia adentro
     for (const [a0, a1] of [[PROF.findIndex(p => p.tag === 'arch' && p.x < -1.4), -1], [PROF.findIndex(p => p.tag === 'arch' && p.x > -0.4 && p.x < 0), 1]]) {
-      const lp = [], li = []; let k = 0;
+      const lp = [], li = [], front = a1 > 0; let k = 0;
       for (let i = a0 - 1; i < n && (PROF[i].tag === 'arch' || i === a0 - 1); i++) {
         const p = PROF[i], w = halfW(p.x, p.y);
-        lp.push(p.x, p.y, s * (w - 0.004), p.x, p.y, s * (w - 0.24));
-        if (k) li.push((k - 1) * 2, k * 2, k * 2 + 1, (k - 1) * 2, k * 2 + 1, (k - 1) * 2 + 1);
-        k++;
+        // adelante, el techo llega sólo hasta la torre del puntal; por delante de ella entra hasta el costado del piso. Atrás, hasta la caja de rueda
+        for (const d of front ? (p.x > 0.104 ? [0.402] : p.x === 0.104 ? [0.615, 0.402] : p.x > -0.215 ? [0.615] : [0.470, ...(p.x > -0.253 ? [0.615] : [])]) : [0.4985]) {
+          lp.push(p.x, p.y, s * (w - 0.004), p.x + (d === 0.402 ? 0.024 * clamp((p.x - 0.104) / 0.12, 0, 1) : 0), p.y, s * (d === 0.402 ? 0.394 : d));
+          if (k) li.push((k - 1) * 2, k * 2, k * 2 + 1, (k - 1) * 2, k * 2 + 1, (k - 1) * 2 + 1);
+          k++;
+        }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3)); g.setIndex(li); g.computeVertexNormals();
       B(g, 'trim', 'trim', { double: true });
-      void a1;
     }
   }
   // tapa de bencina: costado del copiloto, detrás de la rueda delantera, cruzada por los nervios bajos (foto 3/4 de este furgón)
@@ -554,19 +585,12 @@ export function buildBody(ctx) {
       lamp(wrapShell('rear', ya, yb, s, LO, 0.0, kind, 'lamp', 'luces', true), lk, s);
     }
   }
-  B(rbox(0.016, 0.089, 0.61, 0.012), 'trim', 'trim', { p: [xr - 0.006, 1.044, 0] });                       // moldura negra bajo el vidrio
-  { // rebaje trapezoidal de la patente
-    const sh = new THREE.Shape([new THREE.Vector2(-0.286, 0.999), new THREE.Vector2(0.286, 0.999), new THREE.Vector2(0.233, 0.822), new THREE.Vector2(-0.233, 0.822)]);
-    const g = new THREE.ShapeGeometry(sh); g.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 0, 1), V(0, 1, 0), V(-1, 0, 0)).setPosition(xr - 0.0012, 0, 0));
-    B(g, 'shade', 'paint', { double: true });
-  }
-  B(rbox(0.006, 0.135, 0.36, 0.006), 'white', 'trim', { p: [xr - 0.005, 0.922, 0] });                     // patente (sin número)
-  B(rbox(0.004, 0.143, 0.368, 0.006), 'trim', 'trim', { p: [xr - 0.003, 0.922, 0] });
   B(rbox(0.022, 0.073, 0.205, 0.01), 'trim', 'trim', { p: [xr - 0.01, 0.730, 0] });                       // manilla del portalón
   B(cylX(0.009, 0.01, 12), 'chrome', 'trim', { p: [xr - 0.022, 0.730, 0] });
   for (const y of [0.558, 0.593]) B(rbox(0.006, 0.010, 1.10, 0.003), 'paint', 'paint', { p: [xr - 0.002, y, 0] }); // nervios bajos
   { // parachoques trasero: barra (0,385–0,51 m) y esquineros que suben a 0,57 m
     const g = bumper(0.07, -0.086, 0.69, 0.668, 0.002, 0.125, 0.4475, 0.10); g.rotateY(Math.PI); g.translate(xr, 0, 0);
+    { const p = g.attributes.position; for (let k = 0; k < p.count; k++) if (Math.abs(p.getZ(k)) < 0.62) p.setX(k, Math.min(p.getX(k), xr - 0.0015)); g.computeVertexNormals(); }   // por dentro se apoya en la lata
     B(g, 'plastic', 'trim');                                                                               // el mismo plástico gris oscuro del de adelante
     for (const s of [1, -1]) B(rbox(0.09, 0.07, 0.06, 0.015), 'plastic', 'trim', { p: [xr + 0.02, 0.535, s * 0.655] });
     B(rbox(0.03, 0.03, 1.03, 0.008), 'dark', 'trim', { p: [xr - 0.035, 0.36, -0.045] });                 // travesaño bajo el parachoques
@@ -593,7 +617,7 @@ export function buildBody(ctx) {
     for (let k = 0; k < 9; k++) { const x = lerp(-0.07, -1.87, k / 8); RK(cylZ(0.011, 1.17, 12), 'bar', [x, 1.840, 0]); }
     for (const x of [X0 - 0.02, X1 + 0.02]) RK(rbox(0.03, 0.05, 1.17, 0.006), 'trim', [x, 1.845, 0]);
   }
-  return { body, outline, seams, lamps, wipers, facePt };
+  return { body, outline, seams, lamps, wipers, facePt, shell: { PROF, Q, Rr, MID, Ab } };
 }
 
 // ════════ ruedas: neumático 175/70 R13 (Ø 575 mm) y llanta de aleación de 13" ════════
@@ -603,20 +627,15 @@ export function buildWheel(ctx, parent, s) {
   const { rbox, cylZ, add } = ctx;
   const spin = new THREE.Group(); parent.add(spin);
   const W = (geo, kind, p, o = {}) => add('ruedas', geo, kind, { parent: spin, p, ex: null, ...o });
-  // perfil del neumático: banda de rodado 0,14 m, flanco abombado hasta el talón en el aro
-  const tp = [[0.170, -0.064], [0.190, -0.078], [0.222, -0.0875], [0.252, -0.085], [0.272, -0.074], [0.2835, -0.056], [0.2876, -0.03], [0.2876, 0.03], [0.2835, 0.056], [0.272, 0.074], [0.252, 0.085], [0.222, 0.0875], [0.190, 0.078], [0.170, 0.064]];
-  const tire = new THREE.LatheGeometry(tp.map(p => new THREE.Vector2(p[0], p[1])), 64); tire.rotateX(Math.PI / 2);
-  W(tire, 'tire', [0, 0, 0]);
-  for (let k = 0; k < 36; k++) { const a = k / 36 * Math.PI * 2; W(rbox(0.012, 0.006, 0.13, 0.002), 'tire', [Math.cos(a) * 0.2885, Math.sin(a) * 0.2885, 0], { r: [0, 0, a] }); } // tacos
-  W(cylZ(0.166, 0.13, 40), 'rim', [0, 0, -s * 0.006]);                             // barril
+  W(tireGeo({ R: TIRE.R, hw: 0.0885, tw: 0.0640, rb: 0.1690, zb: 0.0640 }), 'tire', [0, 0, 0]);
+  W(new THREE.LatheGeometry([[0.1735, -0.071], [0.1690, -0.0745], [0.1660, -0.066], [0.1580, -0.055], [0.1510, -0.030], [0.1510, 0.004], [0.1590, 0.020], [0.1660, 0.058]].map(p => new THREE.Vector2(p[0], p[1] * s)), 44).rotateX(Math.PI / 2), 'rim', [0, 0, 0], { double: true });   // barril, abierto por atrás
   W(new THREE.TorusGeometry(0.172, 0.0085, 8, 56), 'machined', [0, 0, s * 0.064]);  // aro pulido
   W(new THREE.TorusGeometry(0.163, 0.004, 6, 56), 'rim', [0, 0, s * 0.058]);
-  W(cylZ(0.160, 0.004, 40), 'dark', [0, 0, s * 0.020]);                            // fondo
-  W(cylZ(0.058, 0.03, 28), 'rim', [0, 0, s * 0.050]);                              // maza
+  W(cylZ(0.160, 0.004, 40), 'dark', [0, 0, s * 0.036]);                            // fondo
   W(cylZ(0.027, 0.012, 20), 'dark', [0, 0, s * 0.068]);                            // tapa central
   for (let k = 0; k < 5; k++) {
     const a = k / 5 * Math.PI * 2 + 0.31;
-    const stem = rbox(0.050, 0.030, 0.026, 0.006); stem.translate(0.075, 0, 0);
+    const stem = rbox(0.036, 0.030, 0.026, 0.006); stem.translate(0.084, 0, 0);
     W(stem, 'rim', [0, 0, s * 0.054], { r: [0, 0, a] });
     for (const d of [-1, 1]) {                                                       // brazos de la Y con cara maquinada
       const a2 = a + d * 0.19, x0 = 0.095;
@@ -625,14 +644,14 @@ export function buildWheel(ctx, parent, s) {
       const face = rbox(0.074, 0.004, 0.004, 0.0015); face.translate(x0 + 0.036, d * 0.0085, 0);
       W(face, 'machined', [0, 0, s * 0.0635], { r: [0, 0, a2] });
     }
-    const thin = rbox(0.10, 0.011, 0.016, 0.004); thin.translate(0.112, 0, 0);       // rayo delgado entre las Y
+    const thin = rbox(0.092, 0.011, 0.016, 0.004); thin.translate(0.116, 0, 0);       // rayo delgado entre las Y
     W(thin, 'rim', [0, 0, s * 0.046], { r: [0, 0, a + Math.PI / 5] });
   }
-  for (let k = 0; k < 8; k++) {                                                      // 8 agujeros, 4 con tuerca
-    const a = k / 8 * Math.PI * 2 + 0.2, r = k % 2 ? 0.0572 : 0.050;
-    if (k % 2 === 0) W(cylZ(0.0075, 0.016, 6), 'chrome', [Math.cos(a) * r, Math.sin(a) * r, s * 0.070]);
-    else W(cylZ(0.0065, 0.004, 10), 'dark', [Math.cos(a) * r, Math.sin(a) * r, s * 0.0655]);
-  }
-  W(cylZ(0.0035, 0.025, 6), 'rubber', [Math.cos(-0.6) * 0.15, Math.sin(-0.6) * 0.15, s * 0.07]);  // válvula
+  // maza con 8 agujeros hondos y 4 tuercas al fondo, en el patrón del furgón (4 × 114,3); los otros cuatro agujeros son para 4 × 100
+  { const ring = (r, n, x = 0, y = 0) => Array.from({ length: n }, (_, k) => [x + r * Math.cos(k / n * 2 * Math.PI), y + r * Math.sin(k / n * 2 * Math.PI)]), at = Array.from({ length: 8 }, (_, k) => { const a = k / 8 * 2 * Math.PI + STUD0, r = k % 2 ? 0.050 : PCD; return [r * Math.cos(a), r * Math.sin(a)]; });
+    W(flank(ring(0.0715, 48), s * 0.0450, s * 0.0650, at.map(([x, y]) => ring(0.0118, 20, x, y))), 'rim', [0, 0, 0]); W(cylZ(0.0715, 0.0102, 48), 'rim', [0, 0, s * 0.0400]);
+    at.forEach(([x, y], k) => (k % 2 ? W(cylZ(0.0076, 0.0006, 16), 'dark', [x, y, s * 0.0453]) : W(cylZ(0.0102, 0.0150, 6), 'chrome', [x, y, s * 0.0526]))); }
+  { const P = (r, z) => new THREE.Vector3(Math.cos(-0.6) * r, Math.sin(-0.6) * r, s * z), T3 = (a, b, r) => new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 2, r, 10);   // válvula: sale del aro, con su tapita
+    W(T3(P(0.1625, 0.052), P(0.1490, 0.0760), 0.0036), 'rubber', [0, 0, 0]); W(cylZ(0.0046, 0.0080, 10), 'dark', P(0.1482, 0.0775).toArray()); }
   return spin;
 }

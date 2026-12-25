@@ -105,7 +105,7 @@ function loadList(st, inp, flashOn) {
   const add = (id, name, fuse, kind, x) => { if (x > 0) L.push({ id, name, fuse, kind, x }); };
   // luces (corriente permanente, con el interruptor de luces)
   if (st.lights !== 'off') {
-    add('pos', 'Posición, cola y patente', 'cola', 'lamp', 2 * LAMPW.pos + 2 * LAMPW.tail + LAMPW.plate);
+    add('pos', 'Posición, cola y patente', 'cola', 'lamp', 2 * LAMPW.pos + 2 * LAMPW.tail + 2 * LAMPW.plate);
     add('dash', 'Iluminación del tablero (LED)', 'cola', 'const', LAMPW.dash / 13.2);
   }
   if (st.lights === 'baja' || st.lights === 'alta') {
@@ -114,7 +114,7 @@ function loadList(st, inp, flashOn) {
     if (st.lights === 'alta' && on) add('pilotHi', 'Testigo de luz alta', 'faroI', 'lamp', 1.4);
   }
   if (inp.brake) add('stop', 'Luces de freno', 'cola', 'lamp', 2 * LAMPW.stop);
-  if (st.inner) add('inner', 'Luz interior', 'cola', 'lamp', LAMPW.inner);
+  if (st.inner) add('inner', 'Luces interiores', 'cola', 'lamp', 2 * LAMPW.inner);
   if (st.horn) add('horn', 'Bocina', 'bocina', 'motor', 3.5);
   // intermitentes y balizas: ampolletas de cada lado (adelante, atrás, costado y testigo del tablero)
   const sideW = s => LAMPW.turn + (f === 'ampolleta' && s < 0 ? 0 : LAMPW.turn) + LAMPW.side + LAMPW.pilot;

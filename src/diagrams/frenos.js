@@ -5,8 +5,8 @@ export function frenos(root) {
   const f = svg(400, 300, 'Sistema de frenos con servofreno, bomba tándem, discos delanteros y tambores traseros');
   // pedal y servofreno
   const pedalG = s('g', {}, f);
-  s('path', { d: 'M40,30 L36,122', class: 'pedalarm' }, pedalG); s('rect', { x: 24, y: 118, width: 22, height: 8, rx: 2, class: 'pad-r' }, pedalG);
-  s('circle', { cx: 40, cy: 30, r: 4, class: 'axle' }, f);
+  s('path', { d: 'M50,98 L44,122 L41,148 L30,186', class: 'pedalarm' }, pedalG); s('rect', { x: 17, y: 183, width: 24, height: 8, rx: 2, class: 'pad-r' }, pedalG);   // gira al medio: la pisadera va hacia adelante y la punta de arriba, hacia atrás
+  s('circle', { cx: 44, cy: 122, r: 4, class: 'axle' }, f);
   const rodP = s('path', { class: 'link' }, f);
   s('circle', { cx: 112, cy: 100, r: 34, class: 'node servo' }, f);
   const diaph = s('path', { class: 'diaphragm' }, f);
@@ -17,9 +17,10 @@ export function frenos(root) {
   s('rect', { x: 146, y: 88, width: 104, height: 24, rx: 4, class: 'mc' }, f);
   const fluid1 = s('rect', { y: 91, height: 18, class: 'brakefluid' }, f), fluid2 = s('rect', { y: 91, height: 18, class: 'brakefluid' }, f);
   const pist1 = s('rect', { y: 90, width: 9, height: 20, rx: 2, class: 'mcpiston' }, f), pist2 = s('rect', { y: 90, width: 9, height: 20, rx: 2, class: 'mcpiston' }, f);
-  s('rect', { x: 170, y: 58, width: 62, height: 24, rx: 4, class: 'res' }, f);
-  s('rect', { x: 172, y: 66, width: 58, height: 14, class: 'brakefluid' }, f);
-  t(f, 201, 76, 'DOT 4', 'lbl lbl-xs strong on-fill', 'middle');
+  const stem1 = s('path', { class: 'link' }, f), stem2 = s('path', { class: 'link' }, f);                       // topes de cada pistón
+  s('rect', { x: 196, y: 58, width: 58, height: 24, rx: 4, class: 'res' }, f);
+  s('rect', { x: 198, y: 66, width: 54, height: 14, class: 'brakefluid' }, f);
+  t(f, 225, 76, 'DOT 4', 'lbl lbl-xs strong on-fill', 'middle');
   // ruedas
   const FD = [{ x: 300, y: 56 }, { x: 372, y: 56 }], RD = [{ x: 300, y: 246 }, { x: 372, y: 246 }];
   const fronts = FD.map(c => {
@@ -38,11 +39,11 @@ export function frenos(root) {
   t(f, 336, 104, 'Discos delanteros 215 × 10 mm', 'lbl lbl-xs', 'middle');
   t(f, 336, 290, 'Tambores traseros 220 mm', 'lbl lbl-xs', 'middle');
   // cañerías
-  const c1 = 'M238,88 L238,20 L372,20 L372,26 M300,20 L300,26';
-  const c2 = 'M182,112 L182,206 L372,206 L372,214 M300,206 L300,214';
+  const c1 = 'M184,88 L184,20 L372,20 L372,26 M300,20 L300,26';           // primera cámara, la del lado del servo: discos
+  const c2 = 'M240,112 L240,206 L372,206 L372,214 M300,206 L300,214';     // segunda cámara: tambores
   s('path', { d: c1, class: 'brakeline' }, f); s('path', { d: c2, class: 'brakeline' }, f);
   const l1 = s('path', { d: c1, class: 'brakeline p' }, f), l2 = s('path', { d: c2, class: 'brakeline p' }, f);
-  t(f, 246, 13, 'Circuito delantero', 'lbl lbl-xs'); t(f, 188, 200, 'Circuito trasero', 'lbl lbl-xs');
+  t(f, 246, 13, 'Circuito delantero', 'lbl lbl-xs'); t(f, 234, 200, 'Circuito trasero', 'lbl lbl-xs', 'end');
   const dripF = s('g', { style: 'opacity:0' }, f), dripR = s('g', { style: 'opacity:0' }, f);
   for (let i = 0; i < 3; i++) { s('circle', { cx: 252 + i * 6, cy: 26 + i * 6, r: 2.2, class: 'drip' }, dripF); s('circle', { cx: 252 + i * 6, cy: 212 + i * 6, r: 2.2, class: 'drip' }, dripR); }
   // freno de mano
@@ -51,7 +52,7 @@ export function frenos(root) {
   t(f, 20, 286, 'Freno de mano (cable)', 'lbl lbl-xs');
   callout(f, 112, 112, 112, 156, 'Servofreno', 'middle');
   callout(f, 150, 100, 150, 136, 'Bomba de freno\ntándem', 'start');
-  t(f, 26, 140, 'Pedal', 'lbl lbl-xs');
+  t(f, 46, 190, 'Pedal', 'lbl lbl-xs');
 
   const rd = readout();
   const pC = range({ label: 'Pedal de freno', min: 0, max: 100, step: 1, value: 0, fmt: v => Math.round(v) + ' %', oninput: v => st.p = v / 100 });
@@ -59,7 +60,7 @@ export function frenos(root) {
   const lC = seg({ label: 'Simular falla', options: [{ v: 'none', t: 'Ninguna' }, { v: 'front', t: 'Fuga delantera' }, { v: 'rear', t: 'Fuga trasera' }], value: 'none', onchange: v => st.leak = v });
   const hC = seg({ label: 'Freno de mano', options: [{ v: 'off', t: 'Suelto' }, { v: 'on', t: 'Tirado' }], value: 'off', onchange: v => st.hand = v === 'on' });
   root.append(
-    h('figure', { class: 'fig' }, f, h('figcaption', {}, 'Doble circuito dividido delantero/trasero (manual): la cámara primaria de la bomba alimenta los discos y la secundaria los tambores. Servofreno desde 1990 en Chile. La vista Frenos del modelo 3D muestra lo mismo pieza por pieza.')),
+    h('figure', { class: 'fig' }, f, h('figcaption', {}, 'Doble circuito dividido delantero/trasero (manual): la cámara primaria de la bomba alimenta los discos y la secundaria los tambores. Servofreno desde 1990 en Chile. El pedal gira al medio: al pisarlo, su punta de arriba empuja el servofreno hacia atrás. La vista Frenos del modelo 3D muestra lo mismo pieza por pieza.')),
     rd, h('div', { class: 'controls' }, pC, eC, lC, hC),
   );
 
@@ -69,9 +70,10 @@ export function frenos(root) {
     const eff = clamp(travel - 0.08, 0, 1);
     let P = eff * assist / 3;
     const p1On = st.leak !== 'front', p2On = st.leak !== 'rear';
+    // cada pistón empuja al que sigue con el líquido; si su circuito pierde, avanza hasta que su tope toca al otro pistón (primario) o al fondo (secundario)
     let pushX, x2;
-    if (st.leak === 'front') { x2 = Math.min(238, 188 + 50 * travel); pushX = 156 + 30 * travel; }
-    else if (st.leak === 'rear') { pushX = 156 + 34 * travel; x2 = Math.max(pushX + 10, 188 + 10 * travel); }
+    if (st.leak === 'front') { pushX = 156 + 22 * travel; x2 = Math.max(188, pushX + 21); }
+    else if (st.leak === 'rear') { x2 = Math.min(204, 188 + 22 * travel); pushX = Math.max(156 + 14 * travel, x2 - 32 + 4 * travel); }
     else { pushX = 156 + 14 * travel; x2 = pushX + 32 - 4 * travel; }
     pist1.setAttribute('x', pushX); pist2.setAttribute('x', x2);
     fluid1.setAttribute('x', pushX + 9); fluid1.setAttribute('width', Math.max(0, x2 - pushX - 9));
@@ -88,9 +90,11 @@ export function frenos(root) {
       sr.setAttribute('d', `M${c.x + 4},${c.y - 18} A${r},${r} 0 0 1 ${c.x + 4},${c.y + 18}`);
       sl.classList.toggle('on', k > 0.95); sr.classList.toggle('on', k > 0.95);
     });
-    const ang = travel * 22;
-    pedalG.setAttribute('transform', `rotate(${-ang} 40 30)`);
-    rodP.setAttribute('d', `M${44 + travel * 16},${70} L${78 + travel * 10},100`);
+    const ang = (pushX - 156) * 0.85;
+    pedalG.setAttribute('transform', `rotate(${ang} 44 122)`);
+    const ra = ang * Math.PI / 180, ex = 44 + 6 * Math.cos(ra) + 24 * Math.sin(ra), ey = 122 + 6 * Math.sin(ra) - 24 * Math.cos(ra);
+    rodP.setAttribute('d', `M${ex.toFixed(1)},${ey.toFixed(1)} L${78 + (pushX - 156) * 0.7},100`);
+    stem1.setAttribute('d', `M${pushX + 9},100 L${pushX + 21},100`); stem2.setAttribute('d', `M${x2 + 9},100 L${x2 + 43},100`);
     diaph.setAttribute('d', `M${108 + travel * 8},70 Q${118 + travel * 10},100 ${108 + travel * 8},130`);
     vacFlow.style.opacity = st.engine ? 1 : 0.1; vacFlow._o = ((vacFlow._o || 0) - (st.engine ? 15 : 0) * dt) % 80; vacFlow.setAttribute('stroke-dashoffset', vacFlow._o);
     hand.setAttribute('d', st.hand ? 'M40,262 L20,240' : 'M40,262 L14,262');

@@ -7,12 +7,12 @@ import { massProps } from './sussim.js';
 export const FORCE_NORMAL = 147;   // N (15 kg) en la pisadera: una frenada normal
 
 export const BK = {
-  pedalRatio: 3.2,          // est.: palanca del pedal
-  servoRatio: 2.5,          // est.: servofreno de 6" de un diafragma
+  pedalRatio: 5.0,          // palanca del pedal, medida en su dibujo de costado (manual, hoja 18-47)
+  servoRatio: 1.9,          // est.: servofreno de 6" de un diafragma, para que 30 kg en el pedal den una frenada fuerte y no el doble
   servoMax: 1100,           // N, est.: ayuda máxima con ≈0,6 bar de vacío sobre el diafragma de 6,0" (manual)
-  mcBore: 0.02064,          // m, est.: bomba de 13/16"
+  mcBore: 0.02222,          // m: bomba de 7/8"
   calBore: 0.0511,          // m: pistón del caliper 51,1 mm (manual)
-  wcBore: 0.01746,          // m, est.: cilindro de rueda de 11/16"
+  wcBore: 0.01905,          // m: cilindro de rueda de 3/4"
   discR: 0.1075, rEff: 0.085,   // m: disco de 215 mm (manual); radio efectivo de las pastillas (est.)
   drumR: 0.110,             // m: tambor de 220 mm (manual)
   shoeFactor: 2.0,          // est.: zapatas primaria y secundaria
@@ -70,7 +70,7 @@ export function solve({ force = 0, fail = 'ok', wear = 0 }) {
   const out = Math.max(0, rod + assist - 40);       // 40 N: resortes de retorno
   let p = out / A_MC / 1e5;                         // bar
   // recorrido del pedal en la pisadera (mm): juego libre + lo que desplaza el líquido
-  const hyd = p => 52 * Math.pow(Math.min(p, 160) / 120, 0.6);
+  const hyd = p => 70 * Math.pow(Math.min(p, 160) / 120, 0.6);
   let travel = force > 0 ? BK.freePlay + hyd(p) : 0;
   let floor = false;
   if (force > 0) {

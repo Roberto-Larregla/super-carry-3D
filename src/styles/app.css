@@ -296,7 +296,7 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 22px; background: var
 .prow > i { width: 8px; height: 8px; background: var(--c); flex: 0 0 auto; }
 .prow .nm { flex: 1 1 auto; min-width: 0; }
 .prow .nm small { display: block; color: var(--ink-3); font-size: 12.5px; line-height: 1.3; }
-.prow .tg { flex: 0 0 auto; font: 550 11.5px/1 var(--font-body); font-stretch: 92%; color: var(--ink-3); border: 1px solid var(--rule-2); padding: 3px 5px; }
+.prow .tg { flex: 0 0 auto; width: auto; height: auto; font: 550 11.5px/1 var(--font-body); font-stretch: 92%; color: var(--ink-3); border: 1px solid var(--rule-2); padding: 3px 5px; }
 .prow .snum { --c: var(--sens); }
 .prow .chevr { color: var(--rule-2); flex: 0 0 auto; }
 .empty { padding: 18px 4px; color: var(--ink-3); }
@@ -471,6 +471,7 @@ dialog.about::backdrop { background: rgba(20,26,40,0.55); }
   .tabbar button { padding-top: 9px; font-size: 12px; }
   .vhead { min-height: 54px; padding-top: 4px; cursor: pointer; touch-action: none; }
   .vhead h2 { font-size: 21px; font-stretch: 110%; }
+  .vhead h2.long { font-size: 18px; }
   .vhead .chev { display: block; margin-left: auto; transition: transform 0.2s; }
   .vhead .chev + .sec { margin-left: 8px; }
   .panel[data-sheet="full"] .vhead .chev { transform: rotate(180deg); }

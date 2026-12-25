@@ -7,7 +7,8 @@ import asyncio, base64, json, os, pathlib, subprocess
 from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOC = (ROOT / 'docs' / 'index.html').as_uri()
-CAM = "{pos:[4.6,2.95,-5.5], target:[-0.66,0.74,0.0], fov:27.5, w:640, h:630, bg:null}"
+CAM = "{pos:[4.6,2.95,-5.5], target:[-0.70,0.80,0.0], fov:25.2, w:640, h:630, bg:null}"
+OCULTA = ['interior', 'asientos', 'cinturones', 'parasoles', 'puertas_del', 'correderas', 'portalon']   # tapan el motor, la caja y el bastidor
 VISTAS = ['motor', 'combustible', 'transmision', 'frenos', 'calefaccion', 'refrigeracion', 'electrico', 'chasis']   # los sistemas con vista propia
 # nombres, colores y cantidad de piezas, desde los datos del modelo
 DATA = json.loads(subprocess.run(['node', '-e', "import('./src/data.js').then(d => console.log(JSON.stringify({ n: Object.keys(d.PARTS).length, sys: d.SYSTEMS })))"],
@@ -23,6 +24,7 @@ async def main():
         await pg.evaluate("window.__viewer.isRunning() && document.querySelector('#tb-run').click()")
         await pg.evaluate("window.__viewer.setBody('ghost'); window.__viewer.setColorMode('sys')")   # rayos X, cada sistema con su color
         await pg.wait_for_timeout(600)
+        await pg.evaluate("p => window.__viewer.debugHide(p)", OCULTA)
         van = await pg.evaluate(f"window.__viewer.debugPersp({CAM})")
         f = lambda n: base64.b64encode((ROOT / 'fonts' / n).read_bytes()).decode()
         filas = ''.join(f'<tr><td>{k}</td><td>{v}</td></tr>' for k, v in FICHA)

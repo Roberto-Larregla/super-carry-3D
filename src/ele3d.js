@@ -1,27 +1,31 @@
 // Sistema eléctrico del SK410 en el furgón (manual secc. 8, 9, 10 y 20, fotos del dueño):
 // caja de fusibles café bajo el tablero, a la izquierda de la columna (foto de los pedales); chapa de contacto en la
 // cubierta de la columna; radio Sony MEX-N4150BT de 1 DIN en la consola (foto); un parlante JBL abajo y adelante en cada
-// puerta (foto con la puerta abierta); antena de mástil en el pilar del parabrisas del lado conductor (foto); luz interior
-// en el techo, sobre el parabrisas (foto). Destellador, bocina, motor del limpiaparabrisas, fusible principal y recorrido
-// de los arneses: ubicaciones estimadas (falta confirmarlas con fotos). El tablero de instrumentos es esquemático (F8).
+// puerta (foto con la puerta abierta); antena de mástil en el pilar del parabrisas del lado conductor (foto). Las luces
+// interiores y de patente están en lights3d.js y el limpiaparabrisas, en wiper3d.js. Destellador, bocina, fusible principal y
+// recorrido de los arneses: ubicaciones estimadas (falta confirmarlas con fotos). El tablero de instrumentos es esquemático (F8).
 // Las ampolletas son las de la carrocería (body3d.js): las enciende esta vista según la simulación (elecsim.js), que
 // corre siempre: lo que se deja encendido aquí sigue encendido en las demás vistas y descarga la batería.
 import * as THREE from 'three';
-import { BODY, WIPER_Y } from './body3d.js';
+import { halfW, xRear } from './body3d.js';
+import { lathe } from './engine3d.js';
+import { BODY } from './body3d.js';
+import { LAMP2, PLATE_Z, buildLights } from './lights3d.js';
+import { buildWiper } from './wiper3d.js';
+import { sideRun, trunkRun, tailRun, TRUNK, COLUMN } from './geom.js';
 import { elecInit, elecStep, elecSolve, crankAt, startCheck, FUSES } from './elecsim.js';
 
-const FB = new THREE.Vector3(0.405, 0.82, -0.52);          // caja de fusibles (foto)
-const KEYP = new THREE.Vector3(0.322, 0.958, -0.277);      // chapa, en el costado derecho de la cubierta de la columna
-const FLASH = new THREE.Vector3(0.44, 0.875, -0.43);       // destellador (est.)
+const FB = new THREE.Vector3(0.400, 0.806, -0.526);        // caja de fusibles (foto)
+const onCol = (L, h, z) => [COLUMN.c[0] - COLUMN.n[0] * L + COLUMN.n[1] * h, COLUMN.c[1] - COLUMN.n[1] * L - COLUMN.n[0] * h, COLUMN.c[2] + z];   // punto de la columna: a L del volante, h hacia adelante y z de lado
+const KEYP = new THREE.Vector3(...onCol(0.150, -0.006, 0.0530));   // chapa, en el costado derecho de la cubierta de la columna
+const FLASH = new THREE.Vector3(0.4390, 0.800, -0.530);    // destellador (est.): enganchado detrás de la caja de fusibles
 const HORN = new THREE.Vector3(0.615, 0.525, 0.27);        // bocina, tras el parachoques (est.)
-const WMOT = new THREE.Vector3(0.548, 1.085, -0.15);      // motor del limpiaparabrisas (est.): detrás de la cara, sobre el tablero
 const RADIO = new THREE.Vector3(0.3605, 0.972, -0.03);     // frente de la radio (consola, foto)
-const SPK = [new THREE.Vector3(0.2, 0.62, -0.632), new THREE.Vector3(0.2, 0.62, 0.632)];   // parlantes en las puertas (foto)
+const SPK = [new THREE.Vector3(0.40, 0.60, -0.632), new THREE.Vector3(0.40, 0.60, 0.632)];   // parlantes, abajo y adelante en las puertas (foto), donde la puerta baja delante de la rueda
 const ANT0 = new THREE.Vector3(0.556, 1.21, -0.668), ANT1 = new THREE.Vector3(0.07, 2.03, -0.725);   // antena (foto)
-const DOME = new THREE.Vector3(0.17, 1.672, 0);            // luz interior (foto)
 const KEYANG = { lock: 0, acc: 0.55, on: 1.05, start: 1.55 };
 
-export function buildElectric(ctx, { eng, E, BD, BAT }) {
+export function buildElectric(ctx, { eng, E, BD, BAT, BATP, COIL }) {
   const { V, rbox, cylX, cylY, cylZ, tube, add, group } = ctx;
   const root = ctx.world.root;
   const EL = (x, y, z) => eng.localToWorld(V(x, y, z));
@@ -40,6 +44,7 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
   A('fusibles', rbox(0.04, 0.118, 0.078, 0.006), 'fusebox', { parent: fg, ex: null, cut: 'fus', double: true });
   A('fusibles', rbox(0.006, 0.112, 0.072, 0.004), 'fusebox', { parent: fg, ex: null, p: [-0.023, 0, 0], cut: 'fus' });   // tapa
   for (const dy of [-0.035, 0, 0.035]) A('fusibles', rbox(0.002, 0.004, 0.05, 0.001), 'dark', { parent: fg, ex: null, p: [-0.0265, dy, 0] });   // nervios de la tapa
+  A('fusibles', rbox(0.0205, 0.106, 0.068, 0.002), 'dark', { parent: fg, ex: null, p: [0.0098, 0, 0], cut: 'fus' });          // base donde se enchufan
   const FUSEPOS = [];
   for (let i = 0; i < 9; i++) {
     const row = i % 3, col = Math.floor(i / 3), p = [-0.008, 0.035 - row * 0.035, -0.022 + col * 0.022];
@@ -54,26 +59,20 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
   A('chapa', rbox(0.004, 0.012, 0.03, 0.001), 'steel', { parent: keyG, ex: null, p: [0, 0, 0.012] });
   A('chapa', rbox(0.006, 0.03, 0.024, 0.006), 'dark', { parent: keyG, ex: null, p: [0, 0, 0.036] });
   // ════════ INTERRUPTORES DE LA COLUMNA (luces e intermitentes a la izquierda, limpiaparabrisas a la derecha; est.) ════════
-  const stalkL = group('interruptor_combinado', root, [0.302, 1.012, -0.36], EXV.interruptor_combinado);
+  const stalkL = group('interruptor_combinado', root, onCol(0.045, -0.010, -0.034), EXV.interruptor_combinado);
   A('interruptor_combinado', cylZ(0.005, 0.11, 8), 'dark', { parent: stalkL, ex: null, p: [0, 0, -0.055] });
   A('interruptor_combinado', cylZ(0.009, 0.03, 10), 'plastic', { parent: stalkL, ex: null, p: [0, 0, -0.105] });
-  A('interruptor_combinado', cylZ(0.005, 0.1, 8), 'dark', { p: [0.302, 1.012, -0.25] });
-  // ════════ DESTELLADOR, BOCINA Y MOTOR DEL LIMPIAPARABRISAS (ubicaciones estimadas) ════════
-  A('destellador', cylX(0.014, 0.034, 14), 'plastic', { p: FLASH.toArray() });
-  A('destellador', rbox(0.004, 0.01, 0.018, 0.001), 'dark', { p: [FLASH.x + 0.018, FLASH.y, FLASH.z] });
+  A('interruptor_combinado', cylZ(0.005, 0.1, 8), 'dark', { p: onCol(0.045, -0.010, 0.084) });
+  // ════════ DESTELLADOR Y BOCINA (ubicaciones estimadas) Y LIMPIAPARABRISAS ════════
+  { const d = (geo, kind, a, b, c) => A('destellador', geo, kind, { p: [FLASH.x + a, FLASH.y + b, FLASH.z + c] });          // cajita con sus tres patas abajo (55.18), en un gancho de lata
+    d(rbox(0.0240, 0.0420, 0.0320, 0.0035), 'dark', 0, 0, 0); d(rbox(0.0250, 0.0050, 0.0330, 0.002), 'plastic', 0, -0.0190, 0); d(rbox(0.0190, 0.0150, 0.0270, 0.003), 'plastic', 0, -0.0285, 0); d(rbox(0.0016, 0.0300, 0.0180, 0.0005), 'zinc', -0.0128, 0.0010, 0); d(rbox(0.0062, 0.0100, 0.0180, 0.0005), 'zinc', -0.0160, 0.0080, 0); }
   const hg = group('bocina', root, HORN.toArray(), EXV.bocina);
   A('bocina', cylX(0.045, 0.028, 24), 'dark', { parent: hg, ex: null });
   A('bocina', cylX(0.03, 0.006, 20), 'steel', { parent: hg, ex: null, p: [0.016, 0, 0] });
-  A('bocina', rbox(0.004, 0.05, 0.016, 0.002), 'steel', { parent: hg, ex: null, p: [-0.02, 0.03, 0] });
-  A('limpiaparabrisas', cylZ(0.03, 0.07, 18), 'dark', { p: WMOT.toArray() });
-  A('limpiaparabrisas', rbox(0.05, 0.05, 0.04, 0.008), 'alu', { p: [WMOT.x, WMOT.y, WMOT.z + 0.05] });
-  for (const zp of [0, -0.48]) {   // varillaje a los ejes de los pivotes, que cruzan el cubretablero hasta los brazos
-    const sh0 = BD.facePt(WIPER_Y, zp, -0.032).p, sh1 = BD.facePt(WIPER_Y, zp, -0.004).p;
-    A('limpiaparabrisas', tube([[WMOT.x, WMOT.y + 0.02, WMOT.z + 0.06], [sh0.x - 0.004, sh0.y - 0.012, (WMOT.z + zp) / 2], sh0.toArray()], 0.004), 'steel');
-    A('limpiaparabrisas', tube([sh0.toArray(), sh1.toArray()], 0.006), 'steel');
-  }
+  A('bocina', rbox(0.004, 0.05, 0.016, 0.002), 'steel', { parent: hg, ex: null, p: [-0.0155, 0.03, 0] }); A('bocina', rbox(0.052, 0.003, 0.016, 0.001), 'steel', { parent: hg, ex: null, p: [0.0085, 0.0535, 0] });   // su pletina, hasta la lata de adelante
+  const WP = buildWiper(ctx, BD, EXV.limpiaparabrisas);                                    // motor, soporte, varillaje y ejes: en wiper3d.js
   // ════════ RADIO SONY MEX-N4150BT (1 DIN, foto) Y PARLANTES JBL EN LAS PUERTAS ════════
-  A('radio', rbox(0.16, 0.05, 0.178, 0.004), 'dark', { p: [RADIO.x + 0.083, RADIO.y, RADIO.z] });
+  A('radio', rbox(0.1627, 0.05, 0.178, 0.002), 'dark', { p: [RADIO.x + 0.0817, RADIO.y, RADIO.z] });
   const knob = dyn(A('radio', cylX(0.016, 0.012, 24), 'chrome', { p: [RADIO.x - 0.007, RADIO.y - 0.004, RADIO.z - 0.066] }));   // perilla del volumen
   A('radio', cylX(0.02, 0.004, 24), 'dark', { p: [RADIO.x - 0.002, RADIO.y - 0.004, RADIO.z - 0.066] });
   const spk = SPK.map((p, i) => {
@@ -83,15 +82,16 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
     const cone = new THREE.Group(); g.add(cone);
     A('parlantes', new THREE.ConeGeometry(0.052, 0.03, 32, 1, true).rotateX(s * Math.PI / 2), 'cone', { parent: cone, ex: null, p: [0, 0, -s * 0.004], double: true });
     A('parlantes', new THREE.SphereGeometry(0.013, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-s * Math.PI / 2), 'steel', { parent: cone, ex: null, p: [0, 0, -s * 0.01] });   // tweeter coaxial
+    A('parlantes', cylZ(0.004, 0.0335, 12), 'steel', { parent: cone, ex: null, p: [0, 0, -s * 0.0058] });                                      // su poste
     A('parlantes', cylZ(0.035, 0.035, 18), 'steel', { parent: g, ex: null, p: [0, 0, s * 0.026] });                                   // imán
     return { g, cone, s };
   });
   // antena de mástil (foto) y su cable a la radio
   A('antena', tube([ANT0, ANT1], 0.0026, false, 4), 'chrome');
-  A('antena', cylY(0.012, 0.03, 12), 'dark', { p: [ANT0.x, ANT0.y - 0.005, ANT0.z], r: [0, 0, 0.55] });
+  A('antena', cylY(0.012, 0.03, 12), 'dark', { p: [ANT0.x, ANT0.y - 0.005, ANT0.z], r: [0, 0, 0.55] }); A('antena', tube([[ANT0.x, ANT0.y - 0.008, ANT0.z], [ANT0.x - 0.025, ANT0.y - 0.019, ANT0.z + 0.024]], 0.0085, false, 4), 'dark');   // base con su pie
   A('antena', new THREE.SphereGeometry(0.005, 8, 6), 'chrome', { p: ANT1.toArray() });
   // fusible principal (eslabón fusible del manual) junto al borne positivo de la batería
-  const MF = V(BAT.x + 0.165, BAT.y + 0.07, BAT.z + 0.07);
+  const MF = V(BAT.x + 0.168, BAT.y + 0.088, BAT.z + 0.020);
   A('fusible_principal', rbox(0.05, 0.03, 0.035, 0.005), 'plastic', { p: MF.toArray() });
   A('fusible_principal', rbox(0.04, 0.008, 0.026, 0.003), 'fuseR', { p: [MF.x, MF.y + 0.018, MF.z] });
 
@@ -104,37 +104,52 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
   const tailL = lampPos('tailL') || V(BODY.REAR, 0.87, -0.62), tailR = lampPos('tailR') || V(BODY.REAR, 0.87, 0.62);
   const turnFL = lampPos('turnFL') || V(0.68, 0.572, -0.472), turnFR = lampPos('turnFR') || V(0.68, 0.572, 0.472);
   const fbTop = V(FB.x + 0.005, FB.y + 0.06, FB.z), fbBot = V(FB.x, FB.y - 0.062, FB.z);
-  const starter = EL(-0.465, -0.06, 0.134), coil = V(-0.78, 0.565, 0.2);                       // borne del solenoide: donde llega el cable de la batería
-  const altB = altBx.isEmpty() ? EL(-0.074, 0.115, 0.165) : altBx.getCenter(V(0, 0, 0)).add(V(-0.03, 0.03, 0.02));   // borne B del alternador (atrás)
+  const starter = eng.localToWorld(E.pts.startB.clone()), coil = V(...COIL).add(V(0, 0.0930, -0.0205));                       // borne del solenoide: donde llega el cable de la batería
+  const altB = eng.localToWorld(E.pts.altB.clone());                                             // borne B del alternador (atrás)
+  // el mazo sale de la caja de fusibles hacia el rincón de adelante y sigue pegado a la lata (geom.js): d corre cada cable de lado
+  const SR = (z, h) => sideRun(z, h).map(P3), UPL = d => [V(0.432, 0.741, -0.530 + d * 0.4), V(0.490, 0.746, -0.550 + d), V(0.558, 0.740, -0.567 + d), V(0.588, 0.720, -0.578 + d)];
   const ROUTES = {
-    feed: [MF, V(BAT.x + 0.3, 0.46, -0.42), V(-0.6, 0.43, -0.58), V(0.12, 0.45, -0.6), V(0.36, 0.6, -0.6), V(FB.x, 0.72, FB.z - 0.02), fbBot],
-    dashR: [fbTop, V(0.45, 0.93, -0.42), V(0.47, 0.935, -0.05), V(0.47, 0.935, 0.3), V(headR.x - 0.08, headR.y, headR.z - 0.05), headR.clone().add(V(-0.05, 0, 0))],
-    dashL: [fbTop, V(0.46, 0.9, -0.5), V(headL.x - 0.08, headL.y, headL.z + 0.05), headL.clone().add(V(-0.05, 0, 0))],
-    turnF: [V(0.47, 0.935, 0.3), V(0.6, 0.62, 0.4), turnFR.clone().add(V(-0.03, 0, 0))],
-    turnFL: [V(0.46, 0.9, -0.5), V(0.6, 0.62, -0.42), turnFL.clone().add(V(-0.03, 0, 0))],
-    horn: [V(0.47, 0.935, 0.1), V(0.58, 0.7, 0.22), HORN.clone().add(V(-0.03, 0, 0))],
-    wiper: [V(0.47, 0.935, -0.2), V(0.55, 1.0, -0.2), WMOT.clone().add(V(0, -0.03, 0))],
-    rear: [fbBot, V(0.38, 0.5, -0.6), V(-0.4, 0.5, -0.62), V(-1.4, 0.64, -0.63), V(-2.2, 0.66, -0.63), tailL.clone().add(V(0.04, 0, 0.02))],
-    rearR: [V(-2.2, 0.66, -0.63), V(-2.3, 0.66, -0.2), V(-2.3, 0.66, 0.4), tailR.clone().add(V(0.04, 0, -0.02))],
-    eng: [fbBot, V(0.33, 0.52, -0.42), V(0.15, 0.43, -0.25), V(-0.3, 0.42, 0.05), V(-0.6, 0.48, 0.15), coil.clone().add(V(0, 0.03, 0))],
-    alt: [V(-0.3, 0.42, 0.05), V(-0.05, 0.42, 0.18), altB],
-    altB: [altB, EL(-0.2, 0.05, 0.2), starter],
-    spkL: [V(RADIO.x + 0.17, RADIO.y, RADIO.z - 0.06), V(0.46, 0.84, -0.4), V(0.46, 0.72, -0.62), SPK[0].clone().add(V(0.05, 0, 0.0))],
-    spkR: [V(RADIO.x + 0.17, RADIO.y, RADIO.z + 0.06), V(0.46, 0.84, 0.35), V(0.46, 0.72, 0.62), SPK[1].clone().add(V(0.05, 0, 0.0))],
-    radio: [fbTop, V(0.45, 0.95, -0.3), V(RADIO.x + 0.17, RADIO.y + 0.01, RADIO.z)],
-    ant: [ANT0.clone().add(V(-0.01, -0.02, 0.01)), V(0.5, 1.12, -0.63), V(0.46, 1.0, -0.45), V(RADIO.x + 0.17, RADIO.y - 0.01, RADIO.z - 0.04)],
-    bat: [V(BAT.x + 0.06, BAT.y + 0.12, BAT.z + 0.03), V(BAT.x + 0.14, BAT.y + 0.10, BAT.z + 0.05), V(-0.95, 0.45, -0.12), starter.clone().add(V(-0.03, 0.04, -0.02)), starter],   // el cable rojo de van3d.js
+    feed: [MF, V(BAT.x + 0.26, 0.575, -0.22), V(-0.76, 0.565, -0.42), V(-0.58, 0.610, -0.575), V(-0.38, 0.715, -0.605), V(-0.02, 0.712, -0.603), V(0.060, 0.709, -0.5920), ...SR(-0.5790).reverse(), ...UPL(0).reverse(), fbBot],   // sobre el larguero y por el costado de la cabina, hasta la caja de fusibles
+    dashR: [fbTop, V(0.440, 0.884, -0.531), V(0.490, 0.890, -0.520), V(0.527, 0.925, -0.500), V(0.5475, 0.962, -0.450), V(0.548, 0.969, -0.392), V(0.543, 0.966, -0.345), V(0.539, 0.972, -0.300), V(0.538, 0.973, -0.260), V(0.530, 0.984, -0.233), V(0.522, 0.990, -0.205), V(0.549, 0.974, -0.146), V(0.558, 0.956, -0.078), V(0.549, 0.931, -0.010), V(0.547, 0.922, 0.061), V(0.544, 0.927, 0.133), V(0.549, 0.941, 0.203), V(0.565, 0.925, 0.272), V(0.578, 0.908, 0.341), V(0.589, 0.889, 0.409), headR.clone().add(V(-0.05, 0, 0))],
+    dashL: [fbTop, V(0.471, 0.862, -0.520), V(0.530, 0.859, -0.500), headL.clone().add(V(-0.05, 0, 0))],
+    turnF: [V(0.571, 0.917, 0.305), V(0.575, 0.86, 0.345), V(0.6, 0.62, 0.4), turnFR.clone().add(V(-0.03, 0, 0))],
+    turnFL: [V(0.500, 0.861, -0.510), V(0.534, 0.800, -0.516), V(0.580, 0.743, -0.522), V(0.625, 0.690, -0.530), V(0.634, 0.625, -0.530), V(0.637, 0.590, -0.506), turnFL.clone().add(V(-0.03, 0, 0))],
+    horn: [V(0.549, 0.941, 0.203), V(0.565, 0.890, 0.245), V(0.592, 0.72, 0.255), HORN.clone().add(V(-0.03, 0, 0))],
+    wiper: [V(0.578, 0.908, 0.341), V(0.580, 0.944, 0.366), V(0.566, 0.984, 0.386), WP.plug.clone().add(V(0.0050, -0.0110, 0))],
+    // arnés del techo (54.22): sube por el pilar derecho del parabrisas; una rama va a la luz de adelante y la otra, por el larguero del techo, a la de atrás
+    techo: [V(0.578, 0.908, 0.341), V(0.568, 0.944, 0.425), V(0.573, 0.982, 0.510), V(0.580, 1.040, 0.553), V(0.577, 1.092, 0.574), V(0.569, 1.130, 0.596), V(0.497, 1.250, 0.609), V(0.387, 1.400, 0.577), V(0.281, 1.550, 0.530), V(0.230, 1.630, 0.496), V(0.214, 1.645, 0.440), V(0.196, 1.660, 0.340), V(0.186, 1.676, 0.200), V(0.177, 1.688, 0.090), V(0.168, 1.687, 0.030), V(0.1665, 1.6725, 0.012)],
+    techo2: [V(0.230, 1.630, 0.496), V(0.180, 1.655, 0.505), V(0.110, 1.680, 0.514), V(0, 1.702, 0.527), V(-0.100, 1.712, 0.532), V(-0.340, 1.714, 0.540), V(-0.410, 1.722, 0.533), V(-0.436, 1.745, 0.480), V(-0.440, 1.7525, 0.400), V(-0.445, 1.7655, 0.200), V(-0.465, 1.7720, 0.060), V(-0.560, 1.7720, 0.020), V(-0.950, 1.7710, 0.018), V(-1.320, 1.7695, 0.018), V(LAMP2.x + 0.012, 1.7680, 0.012), V(LAMP2.x + 0.006, 1.7540, 0.008)],
+    rear: [fbBot, ...UPL(-0.0125), ...SR(-0.5905, 0.0076), V(0.066, 0.716, -0.6060), V(0.010, 0.729, -0.6165), V(-0.250, 0.729, -0.6165), ...trunkRun(0).map(P3), ...tailRun(-1).map(P3), tailL.clone().add(V(0.028, -0.055, 0.004)), tailL.clone().add(V(0.028, -0.012, 0.004))],
+    rearR: [P3(TRUNK[TRUNK.length - 1]), ...tailRun(1).map(P3), tailR.clone().add(V(0.028, -0.055, -0.004)), tailR.clone().add(V(0.028, -0.012, -0.004))],
+    eng: [fbBot, ...UPL(0.0110), ...SR(-0.5672, 0.0076), V(0.076, 0.716, -0.562), V(0.067, 0.726, -0.500), V(0.064, 0.728, -0.441), V(0.061, 0.728, -0.368), V(0.037, 0.737, -0.299), V(0.014, 0.755, -0.232), V(-0.060, 0.760, -0.188), V(-0.164, 0.754, -0.119), V(-0.288, 0.731, -0.060), V(-0.373, 0.700, 0.006), V(-0.445, 0.677, 0.059), V(-0.560, 0.640, 0.114), V(-0.640, 0.607, 0.140), V(-0.700, 0.6020, 0.158), V(-0.750, 0.6010, 0.165), V(-0.776, 0.586, 0.168), V(-0.788, 0.555, 0.174), coil.clone().add(V(0, 0.010, -0.002)), coil],   // por el costado de la cabina hasta dentro de la caja de los asientos; pasa por encima del motor, bajo los asientos
+    alt: [V(-0.300, 0.735, -0.040), V(-0.274, 0.702, 0.025), V(-0.255, 0.659, 0.069), V(-0.249, 0.622, 0.082), altB.clone().add(V(0, 0, -0.004))],
+    altB: [altB, V(-0.250, 0.616, 0.113), V(-0.271, 0.670, 0.059), V(-0.307, 0.711, 0.020), V(-0.367, 0.700, 0.037), V(-0.448, 0.661, 0.065), V(-0.536, 0.638, 0.054), V(-0.627, 0.594, -0.006), V(-0.680, 0.558, -0.055), V(-0.702, 0.538, -0.094), starter],
+    spkL: [V(RADIO.x + 0.1625, RADIO.y, RADIO.z - 0.06), V(0.552, 1.005, -0.150), V(0.545, 1.014, -0.219), V(0.529, 1.010, -0.288), V(0.541, 0.994, -0.357), V(0.547, 0.988, -0.428), V(0.544, 0.960, -0.493), V(0.542, 0.911, -0.545), V(0.550, 0.856, -0.589), V(0.560, 0.780, -0.614), V(0.542, 0.715, -0.6400), V(0.500, 0.662, -0.652), V(0.462, 0.622, -0.658), SPK[0].clone().add(V(0.037, 0.004, -0.026))],   // por detrás del tablero, el pilar y dentro de la puerta
+    spkR: [V(RADIO.x + 0.1625, RADIO.y, RADIO.z + 0.06), V(0.529, 0.944, 0.095), V(0.531, 0.905, 0.155), V(0.544, 0.874, 0.218), V(0.554, 0.831, 0.275), V(0.556, 0.788, 0.332), V(0.556, 0.774, 0.402), V(0.556, 0.774, 0.474), V(0.556, 0.775, 0.545), V(0.560, 0.780, 0.614), V(0.542, 0.715, 0.6400), V(0.500, 0.662, 0.652), V(0.462, 0.622, 0.658), SPK[1].clone().add(V(0.037, 0.004, 0.026))],
+    radio: [fbTop, V(0.442, 0.876, -0.541), V(0.495, 0.884, -0.530), V(0.536, 0.930, -0.507), V(0.5565, 0.970, -0.450), V(0.557, 0.978, -0.392), V(0.551, 0.975, -0.345), V(0.546, 0.982, -0.300), V(0.545, 0.987, -0.260), V(0.535, 1.004, -0.215), V(0.522, 1.021, -0.158), V(0.543, 1.016, -0.091), V(RADIO.x + 0.17, RADIO.y + 0.01, RADIO.z)],
+    ant: [ANT0.clone().add(V(-0.01, -0.02, 0.01)), V(0.557, 1.118, -0.657), V(0.560, 1.078, -0.603), V(0.561, 1.069, -0.531), V(0.575, 1.063, -0.460), V(0.590, 1.067, -0.388), V(0.601, 1.067, -0.317), V(0.595, 1.052, -0.247), V(0.591, 1.012, -0.186), V(0.575, 0.994, -0.118), V(RADIO.x + 0.17, RADIO.y - 0.01, RADIO.z - 0.04)],   // baja por dentro del pilar y sigue por detrás del tablero
+    bat: BATP.map(P3),   // el cable rojo de van3d.js
   };
   const WIREK = { feed: ['wireR', 0.005, 'e_feed'], dashR: ['wire', 0.006, 'e_dash'], dashL: ['wire', 0.005, 'e_dash'], turnF: ['wire', 0.003, 'e_dash'], turnFL: ['wire', 0.003, 'e_dash'], horn: ['wire', 0.003, 'e_horn'],
-    wiper: ['wire', 0.003, 'e_wiper'], rear: ['wire', 0.006, 'e_rear'], rearR: ['wire', 0.004, 'e_rear'], eng: ['wire', 0.006, 'e_eng'], alt: ['wire', 0.003, 'e_eng'], altB: ['wireR', 0.004, 'e_altb'],
+    wiper: ['wire', 0.003, 'e_wiper'], techo: ['wire', 0.0028, 'e_roof'], techo2: ['wire', 0.0024, 'e_roof'], rear: ['wire', 0.006, 'e_rear'], rearR: ['wire', 0.004, 'e_rear'], eng: ['wire', 0.006, 'e_eng'], alt: ['wire', 0.003, 'e_eng'], altB: ['wireR', 0.004, 'e_altb'],
     spkL: ['wire', 0.0025, 'e_spk'], spkR: ['wire', 0.0025, 'e_spk'], radio: ['wire', 0.003, 'e_radio'], ant: ['dark', 0.0025, 'e_ant'] };
-  for (const [k, [kind, r, pr]] of Object.entries(WIREK)) A('arnes', tube(ROUTES[k].map(P3), r, false, 60), kind, { press: pr });
+  for (const [k, [kind, r, pr]] of Object.entries(WIREK)) if (k !== 'rear') A('arnes', tube(ROUTES[k].map(P3), r, false, 60), kind, { press: pr });
+  // el de atrás va entero hasta la bifurcación y de ahí sigue más delgado a cada foco; abrazaderas sobre el larguero y goma donde sube por el piso
+  { const N = ROUTES.rear.length - tailRun(-1).length - 2, [kind, r, pr] = WIREK.rear, tail = [P3(TRUNK[TRUNK.length - 1]), ...ROUTES.rear.slice(N)];
+    A('arnes', tube(ROUTES.rear.slice(0, N), r, false, 190), kind, { press: pr }); A('arnes', tube(tail, 0.0040, false, 60), kind, { press: pr });
+    for (const [x, y, z] of [TRUNK[11], TRUNK[12], TRUNK[15]]) { A('arnes', rbox(0.0120, 0.0160, 0.0170, 0.004), 'dark', { p: [x, y - 0.0004, z] }); A('arnes', rbox(0.0080, 0.0030, 0.0260, 0.001), 'dark', { p: [x, y - 0.0066, z + 0.0020] }); }
+    for (const [x, y, z, w] of [[-1.862, 0.5702, -0.3850, 0], [-2.163, 0.5662, -0.3850, 0]]) A('arnes', rbox(0.0120, 0.0140, 0.0150, 0.004), 'dark', { p: [x, y - w, z] });
+    for (const s of [1, -1]) { A('arnes', new THREE.TorusGeometry(0.0078, 0.0028, 8, 22).rotateX(Math.PI / 2), 'rubber', { p: [-2.3062, 0.6205, s * 0.6460] }); A('arnes', cylY(0.0072, 0.0030, 20), 'rubber', { p: [-2.3062, 0.6205, s * 0.6460] }); }
+    // cable de la luz de patente (54.31): sube por dentro del pilar derecho, cruza arriba al portalón y baja por su marco
+    const q = (y, d) => [xRear(y) + d, y], pil = y => [xRear(y) + 0.062, y, halfW(xRear(y) + 0.062, y) - 0.0200], por = (y, z, d = 0.0190) => [q(y, d)[0], y, z];
+    A('arnes', tube([ROUTES.rearR[ROUTES.rearR.length - 4], pil(0.81), pil(0.90), pil(1.10), pil(1.25), pil(1.40), pil(1.53), [-2.255, 1.6250, 0.4880], [-2.236, 1.6600, 0.4500], [-2.249, 1.6640, 0.4260], por(1.632, 0.4150), por(1.55, 0.4210), por(1.40, 0.4530), por(1.25, 0.4860), por(1.16, 0.4920), por(1.115, 0.4600), por(1.085, 0.3300), por(1.068, 0.2100), por(1.048, 0.1450), por(1.028, 0.1130, 0.0120), [xRear(1.0) + 0.0090, 1.0060, PLATE_Z]].map(P3), 0.0022, false, 190), kind, { press: pr });
+    A('arnes', tube([por(1.068, 0.2100), por(1.060, 0.1500), por(1.052, 0.0600), por(1.052, -0.0300), por(1.044, -0.0850), por(1.028, -0.1030, 0.0120), [xRear(1.0) + 0.0090, 1.0060, -PLATE_Z]].map(P3), 0.0018, false, 60), kind, { press: pr }); }
 
-  // ════════ LUZ INTERIOR, LUZ DE PATENTE Y TABLERO DE INSTRUMENTOS ════════
+  for (const s of [1, -1]) { const c = [0.5590, 0.7680, s * 0.6190], d = V(0.5420, 0.7150, s * 0.6400).sub(V(...c)), L = d.length(), g = lathe([[0.0040, L], [0.0074, L], [0.0074, L - 0.003], ...Array.from({ length: 13 }, (_, k) => [k % 2 ? 0.0088 : 0.0066, L - 0.006 - k * (L - 0.012) / 12]), [0.0100, 0.0030], [0.0100, 0], [0.0040, 0]], 18);
+    A('arnes', g, 'rubber', { p: c }).quaternion.setFromUnitVectors(V(1, 0, 0), d.normalize()); }                                                                        // fuelle de goma del cable del parlante, entre el pilar y la puerta
+  // ════════ LUCES INTERIORES, LUCES DE PATENTE Y TABLERO DE INSTRUMENTOS ════════
   ctx.setLevel('van');
-  const dome = dyn(A('luces', rbox(0.06, 0.012, 0.11, 0.005), 'lamp', { p: DOME.toArray(), ex: null, body: 'lamp' })); dome.userData.lamp = 'inner';
-  const plate = dyn(A('luces', rbox(0.02, 0.016, 0.07, 0.004), 'lamp', { p: [BODY.REAR - 0.012, 1.004, 0], ex: null, body: 'lamp' })); plate.userData.lamp = 'plate';
-  const LAMPS = [...(BD.lamps || []), dome, plate];
+  const LAMPS = [...(BD.lamps || []), ...buildLights(ctx, BD)];                              // las dos interiores y las dos de patente: en lights3d.js
   ctx.setLevel('ele');
 
   // caras con pantalla (tablero e iluminación, radio): textura dibujada en un canvas, sin luz de la escena
@@ -145,14 +160,14 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
     m.position.copy(pos); m.rotation.y = rotY; ctx.regMesh(m, part); m.userData.face = true; m.userData.dyn = true;
     return { c, x: c.getContext('2d'), t, m };
   };
-  const CL = face('tablero', 0.3, 0.1, 600, 200, V(0.3595, 1.065, -0.33), -Math.PI / 2);
+  const CL = face('tablero', 0.2145, 0.0715, 600, 200, V(0.3752, 1.0655, COLUMN.c[2]), -Math.PI / 2);
   const RF = face('radio', 0.176, 0.048, 528, 144, V(RADIO.x - 0.0005, RADIO.y, RADIO.z), -Math.PI / 2);
   ctx.setLevel('van');
 
   // ════════ RECORRIDO DE LA CORRIENTE (puntos animados) ════════
   const curve = Q => new THREE.CatmullRomCurve3(Q.map(P3), false, 'catmullrom', 0.3);
   const PATHS = [];
-  for (const k of ['feed', 'dashR', 'dashL', 'turnF', 'turnFL', 'horn', 'wiper', 'rear', 'rearR', 'eng', 'alt', 'altB', 'spkL', 'spkR', 'radio', 'bat']) {
+  for (const k of ['feed', 'dashR', 'dashL', 'turnF', 'turnFL', 'horn', 'wiper', 'techo', 'techo2', 'rear', 'rearR', 'eng', 'alt', 'altB', 'spkL', 'spkR', 'radio', 'bat']) {
     const cv = curve(ROUTES[k]), len = cv.getLength(); PATHS.push({ key: k, cv, len, n: Math.max(4, Math.round(len / 0.055)) });
   }
   const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
@@ -309,7 +324,7 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
     return {
       e_feed: r.iLoad, e_dash: fuse('faroI') + fuse('faroD') + (r.lamps.turnL || r.lamps.turnR ? 2 : 0) + fuse('radio') * 0.2 + I('pos'),
       e_rear: fuse('cola') + fuse('giro'), e_eng: fuse('ign'), e_altb: r.iAlt, e_spk: r.radio.sound ? 0.6 + 2 * r.radio.vol : 0, e_radio: fuse('radio'),
-      e_horn: I('horn'), e_wiper: I('wiper'), e_ant: r.radio.on ? 0.3 : 0,
+      e_horn: I('horn'), e_wiper: I('wiper'), e_roof: I('inner'), e_ant: r.radio.on ? 0.3 : 0,
       ...Object.fromEntries(FUSES.map((F, i) => ['e_fu' + i, fuse(F.id)])),   // cada fusible, según la corriente que pasa
     };
   }
@@ -330,7 +345,7 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
     // corriente: velocidad y cantidad de puntos según los amperes; el sentido en el cable de la batería según cargue o descargue
     const I = {
       feed: r.iLoad, dashR: (r.items.find(i => i.id === 'faroD') || { I: 0 }).I + (r.lamps.turnR ? 2 : 0) + 0.3, dashL: (r.items.find(i => i.id === 'faroI') || { I: 0 }).I + (r.lamps.turnL ? 2 : 0),
-      turnF: r.lamps.turnR ? 1.8 : 0, turnFL: r.lamps.turnL ? 1.8 : 0, horn: (r.items.find(i => i.id === 'horn') || { I: 0 }).I, wiper: (r.items.find(i => i.id === 'wiper') || { I: 0 }).I,
+      turnF: r.lamps.turnR ? 1.8 : 0, turnFL: r.lamps.turnL ? 1.8 : 0, horn: (r.items.find(i => i.id === 'horn') || { I: 0 }).I, wiper: (r.items.find(i => i.id === 'wiper') || { I: 0 }).I, techo: (r.items.find(i => i.id === 'inner') || { I: 0 }).I, techo2: (r.items.find(i => i.id === 'inner') || { I: 0 }).I / 2,
       rear: (r.fuses.find(f => f.id === 'cola') || { I: 0 }).I + (r.fuses.find(f => f.id === 'giro') || { I: 0 }).I * 0.5, rearR: r.lamps.turnR || r.lamps.stop || r.lamps.pos ? 1.2 : 0,
       eng: (r.fuses.find(f => f.id === 'ign') || { I: 0 }).I, alt: r.on ? 0.3 : 0, altB: r.iAlt, spkL: r.radio.sound ? 1 + 2 * r.radio.vol : 0, spkR: r.radio.sound ? 1 + 2 * r.radio.vol : 0,
       radio: (r.fuses.find(f => f.id === 'radio') || { I: 0 }).I, bat: r.crank ? r.crank.I : -r.iBat,
@@ -358,7 +373,7 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
   let spkT = 0;
   function pose(dt, r) {
     keyG.rotation.z = -(KEYANG[st.key] || 0);
-    const u = st.wipeT % 1, ang = -1.65 * (1 - Math.cos(2 * Math.PI * u)) / 2;
+    const ang = WP.pose(st.wipeT % 1);                                                  // el varillaje mueve las plumillas
     for (const w of BD.wipers || []) w.g.quaternion.setFromAxisAngle(w.n, ang);
     spkT += dt;
     for (const s of spk) { const k = r.radio.sound ? (0.0012 + 0.003 * r.radio.vol) * (0.5 + 0.5 * Math.sin(spkT * 37 + s.s) * Math.sin(spkT * 11.3)) : 0; s.cone.position.z = -s.s * k; }
@@ -388,7 +403,7 @@ export function buildElectric(ctx, { eng, E, BD, BAT }) {
     startCheck: inp => startCheck(st, inp),
     get result() { return st.last; }, showFlow(on) { st.showI = on; PTS.visible = on && st.active; },
     fusePos: FUSEPOS, groups: { fusibles: [fg], chapa: [kg], bocina: [hg], puerta: [spk[0].g], tablero: [CL.m], radio: [RF.m],
-      antena: [boxOf([ANT0, ANT1], 0.03)], bateria: [boxOf([V(BAT.x - 0.12, BAT.y - 0.09, BAT.z - 0.08), V(BAT.x + 0.19, BAT.y + 0.13, BAT.z + 0.1)])],
+      antena: [boxOf([ANT0, ANT1], 0.03)], bateria: [boxOf([V(BAT.x - 0.12, BAT.y - 0.10, BAT.z - 0.08), V(BAT.x + 0.19, BAT.y + 0.13, BAT.z + 0.08)])],
       motor: [boxOf([altBx.min, altBx.max, stBx.isEmpty() ? starter : stBx.min, stBx.isEmpty() ? starter : stBx.max, coil, ...(distBx.isEmpty() ? [] : [distBx.min, distBx.max])])],
       delante: [boxOf([headL, headR, turnFL, turnFR, HORN], 0.06)], atras: [boxOf([tailL, tailR, V(BODY.REAR, 1.0, 0)], 0.08)] },
   };

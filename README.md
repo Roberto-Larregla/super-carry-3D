@@ -6,7 +6,20 @@
 
 Modelo 3D interactivo de mi **Suzuki Super Carry 1000 (SK410) 1996**: furgón ciego, volante a la izquierda, caja de 5 velocidades y carburador no catalítico.
 
-Incluye la carrocería medida en fotos del furgón, el motor F10A completo en su lugar (con corte, rayos X y animación), los frenos en detalle (pedal, servo, bomba tándem, discos, tambores y freno de mano, con presión, cortes, fallas y desgaste), la calefacción en detalle (caja, ventilador, toma de aire, salidas y mandos, con el recorrido del aire y del agua), la alimentación en detalle (estanque, bomba, líneas, carburador en corte, acelerador y ahogador, con el recorrido de la bencina y del aire), la transmisión, la refrigeración, el sistema eléctrico en detalle (batería, partida, carga, encendido, fusibles, luces, tablero, radio y parlantes, con la corriente animada) y la suspensión y dirección en detalle (McPherson, paquetes de resortes, la dirección del manual con su palanca central, baches, lomos de toro, curvas, carga y neumáticos), todos compartiendo un solo motor, una sola batería y una sola carga, todos los sistemas, el mapa de sensores, diagramas animados, ficha técnica, plan de mantención, diagnóstico y un mapa de qué tan preciso es cada dato mostrado.
+Incluye:
+
+- **Carrocería** medida en fotos del furgón, con las puertas, el portalón y la cabina por dentro.
+- **Chasis, suspensión y dirección:** el bastidor del plano del manual con la cuna del motor, McPherson adelante, paquetes de resortes atrás y la dirección con su palanca central. Se prueba con baches, lomos de toro, curvas, carga y neumáticos.
+- **Motor F10A** completo y en su lugar, con corte, rayos X y animación.
+- **Alimentación:** estanque, filtro, bomba, líneas, carburador en corte, acelerador y ahogador, con el recorrido de la bencina y del aire.
+- **Transmisión:** embrague, caja de 5 marchas por dentro, cardán y puente trasero, pasando los cambios.
+- **Frenos:** pedal, servofreno, bomba tándem, discos, tambores y freno de mano, con presión, cortes, fallas y desgaste.
+- **Refrigeración:** radiador, ventilador, bomba, termostato y depósito, con la temperatura en marcha.
+- **Calefacción:** caja, ventilador, toma de aire, salidas y mandos, con el recorrido del aire y del agua.
+- **Eléctrico:** batería, partida, carga, encendido, fusibles, luces, tablero, radio y parlantes, con la corriente animada.
+- **Escape:** múltiple, catalizador, silenciador, gomas y protectores de calor.
+
+Todo comparte un solo motor, una sola batería y una sola carga. Trae además el mapa de sensores, diagramas animados, ficha técnica, plan de mantención, diagnóstico y un mapa de qué tan preciso es cada dato.
 
 ## Cómo está hecho
 
@@ -14,27 +27,42 @@ Incluye la carrocería medida en fotos del furgón, el motor F10A completo en su
 |---|---|
 | `src/data.js` | Piezas, descripciones, datos técnicos, fuentes, mantención, diagnóstico y precisión de cada dato |
 | `src/body3d.js` | Carrocería medida en las fotos, luces, parachoques, parrilla y ruedas |
-| `src/van3d.js` | Chasis, suspensión, dirección, embrague con su pedal y piola, escape, eléctrico e interior |
+| `src/inner3d.js` | Carrocería por dentro: pilares, contrapuertas, zócalos, marco del portalón, burletes y tapiz del techo |
+| `src/doors3d.js` | Puertas por dentro: forros, manillas, alzavidrios, chapas, bisagras, rieles y rodillos de las correderas, y amortiguadores del portalón |
+| `src/cabin3d.js` | Asientos con su reclinador, cinturones, parasoles, espejo interior y agarraderas |
+| `src/van3d.js` | Arma el furgón: motor en su lugar, embrague con su pedal y piola, batería, bobina e interior |
+| `src/exhaust3d.js` | Escape: tubo delantero, catalizador, silenciador, gomas de las que cuelga y protectores de calor |
 | `src/brakes3d.js` | Frenos completos: pedal, servofreno, bomba tándem, depósito, cañerías, válvula DSP, discos, tambores y freno de mano |
+| `src/pedals3d.js` | Soporte de los pedales y de la columna de dirección, con los brazos de los pedales de freno y embrague |
 | `src/brakesim.js` | Cálculo simple del frenado: del pie a la presión, la desaceleración y el recorrido del pedal |
 | `src/heater3d.js` | Calefacción: caja, ventilador, radiador, compuertas, llave de agua, toma de aire, ductos, salidas y mandos, con el aire y el agua animados |
 | `src/heatersim.js` | Cálculo simple de la calefacción: temperatura de cada salida según los mandos |
 | `src/fuel3d.js` | Alimentación: estanque, filtro, bomba, líneas, cánister, carburador por dentro, pedal del acelerador y ahogador, con la bencina y el aire animados |
 | `src/fuelsim.js` | Cálculo simple de la alimentación: mezcla, vacío, rpm y consumo según el pedal y el ahogador |
-| `src/drive3d.js` | Tren motriz: embrague, caja de 5 marchas con sus engranajes, sincronizadores y horquillas, palanca y cables, cardán, diferencial y palieres |
+| `src/drive3d.js` | Tren motriz: embrague, caja de 5 marchas con sus engranajes, sincronizadores y horquillas, cables de cambio, cardán, diferencial y palieres |
+| `src/axle3d.js` | Puente trasero: carcasa, portador, piñón y corona, satélites, palieres y sus rodamientos |
+| `src/shift3d.js` | Palanca de cambios con su base, mecanismo y fuelle, tapa entre los asientos y consola |
 | `src/drivesim.js` | Dientes y relaciones de la caja y el diferencial, y un cálculo simple de motor, embrague y furgón para pasar los cambios |
 | `src/cool3d.js` | Refrigeración: radiador, bomba, ventilador, termostato, mangueras y depósito, con el agua y el aire animados |
 | `src/coolsim.js` | Temperatura del agua, termostato, presión y depósito; es el estado del motor que comparten todas las vistas |
-| `src/ele3d.js` | Eléctrico: chapa, caja de fusibles, destellador, bocina, limpiaparabrisas, radio, parlantes, antena, arneses, tablero y ampolletas, con la corriente animada |
+| `src/ele3d.js` | Eléctrico: chapa, caja de fusibles, destellador, bocina, radio, parlantes, antena, arneses, tablero y ampolletas, con la corriente animada |
+| `src/lights3d.js` | Luces del techo y de la patente |
+| `src/wiper3d.js` | Limpiaparabrisas: motor, biela, varillaje y ejes, que mueven las plumillas |
 | `src/elecsim.js` | Batería, alternador, regulador, partida, consumos por fusible, destellador, encendido y radio |
-| `src/sus3d.js` | Suspensión y dirección: bastidor, puntales, manguetas, bandejas, tirantes, barra estabilizadora, caja de dirección, palanca central, barras, paquetes de resortes, amortiguadores y topes; la carrocería y las ruedas se mueven con el camino |
+| `src/frame3d.js` | Bastidor: largueros, travesaños, torres y marco de la suspensión, según el plano del manual |
+| `src/floor3d.js` | Zona de carga: escalón con su tapa al motor, piso, cajas de rueda y tapa de la batería |
+| `src/spare3d.js` | Rueda de repuesto con su cuna, su gancho y su cable |
+| `src/tire3d.js` | Neumáticos |
+| `src/mounts3d.js` | Cuna del motor, soportes de goma del motor y soporte de la caja |
+| `src/sus3d.js` | Suspensión y dirección: puntales, manguetas, bandejas, tirantes, barra estabilizadora, caja de dirección, palanca central, barras, paquetes de resortes, amortiguadores y topes; la carrocería y las ruedas se mueven con el camino |
 | `src/sussim.js` | Geometría de la dirección (34° / 28°, 4,1 m), la carrocería sobre sus ruedas (baches, lomos de toro, curvas), la carga que comparten Frenos y Transmisión y los neumáticos (capacidad según la presión, huella y desgaste) |
 | `src/motor.js` | Lo que comparten las simulaciones: torque, poleas de la correa y presión de aceite |
-| `src/engine3d.js` | Motor F10A completo |
+| `src/engine3d.js` | Motor F10A completo, por dentro y por fuera, medido en los cortes del manual |
+| `src/geom.js` | Medidas que comparten las vistas y los esquemas: lugar del motor, cilindros, correas, columna de dirección, puntales y estanque |
 | `src/viewer3d.js` | Visor 3D (three.js): vistas, cortes, despiece, colores y selección |
 | `src/main.js` | Interfaz: panel con Sistemas, Piezas, Sensores y Datos, hoja deslizable en el celular y controles del visor |
 | `src/diagrams/` | Diagramas animados, mapa de sensores y mapa de precisión |
-| `src/styles/` | Estilos: `app.css` (interfaz, paleta crema, rojo teja, mostaza y petróleo) y `diagramas.css` |
+| `src/styles/` | Estilos: `app.css` (interfaz: mandos como el plástico del tablero y panel como la hoja del manual, en blanco, azul marino y ámbar) y `diagramas.css` |
 | `index.template.html` | Estructura de la página |
 | `build.mjs` | Arma el archivo único (JavaScript, tipografías y código fuente adentro) |
 | `tools/` | Pruebas y capturas con Playwright |

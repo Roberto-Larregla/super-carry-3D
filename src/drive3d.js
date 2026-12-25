@@ -3,34 +3,28 @@
 // y puente trasero con piñón y corona hipoides, satélites, planetarios y palieres.
 // Del manual: el orden de los engranajes en los ejes, sus dientes y relaciones, los tres sincronizadores (baja, alta y 5.ª-R),
 // el mando por dos cables, el cardán de una pieza con yugo deslizante y brida, y el diferencial hipoide en portador desmontable.
-// Aproximado: las cotas (entre ejes, anchos, carcasas), el mecanismo del selector por dentro y la posición del puente.
+// Medido en sus cortes a escala (11-3, 13-3 y 13-1-35): distancias a lo largo desde la cara de la campana, entre ejes, diámetros,
+// carcasa, extensión, horquilla de desembrague (sale por la derecha) y mando de cambios. Las dos mitades de la carcasa, su pestaña
+// y sus pernos, la extensión y el piñón loco: láminas 32 a 34 del catálogo. Aproximado: el selector por dentro.
 import * as THREE from 'three';
 import { WB, RW, TILT, ENG } from './geom.js';
-import { gearShape, discX } from './engine3d.js';
+import { gearShape, discX, lathe, poly } from './engine3d.js';
+import { loft, plate, smooth } from './frame3d.js';
+import { buildShift, CLAMP } from './shift3d.js';
+import { AXLE, bevelGeo, buildAxle, forkGeo, jointAt } from './axle3d.js';
 import { DK, FINALR, PRIM, gearRatio, clutchLift, clutchCap, driveStep } from './drivesim.js';
 import { KTURN } from './sussim.js';                                             // en curva, el volante a tope como en Suspensión
 
-const CD = 0.057, D = 0.0078, S = 0.045;      // entre ejes de la caja · carrera de los manguitos · el giro se muestra al 4,5 % de la velocidad real
+const CD = 0.0736, D = 0.0095, S = 0.045;     // entre ejes de la caja · carrera de los manguitos · el giro se muestra al 4,5 % de la velocidad real
+const CY = -0.0708, CZ = -0.0201;             // el contraeje va abajo y algo a la izquierda del principal
 const SEL = { N: 0, 1: -1, 2: -1, 3: 0, 4: 0, 5: 1, R: 1 }, SHF = { N: 0, 1: 1, 3: 1, 5: 1, 2: -1, 4: -1, R: -1 };   // rejilla en H: 1-3-5 arriba, 2-4-R abajo
 const GATE = { '-1,1': 1, '-1,-1': 2, '0,1': 3, '0,-1': 4, '1,1': 5, '1,-1': 'R' };
 const RAD = Math.PI / 30;
-const X = { in: -0.566, hi: -0.589, g3: -0.612, g2: -0.632, lo: -0.655, g1: -0.678, wallF: -0.541, wallC: -0.698, gR: -0.716, r5: -0.739, g5: -0.762, wallR: -0.782, spd: -0.82, yoke: -0.985, sel: -0.622 };
+const XC = d => -0.334 - d / 1000;             // mm detrás de la cara de la campana → marco del motor
+const X = { in: XC(162), hi: XC(193), g3: XC(226), g2: XC(248), lo: XC(277), g1: XC(308), wallF: XC(141), wallC: XC(331), gR: XC(352), r5: XC(380), g5: XC(411), wallR: XC(431), spd: XC(463), yoke: XC(610), sel: XC(410) };
+export const RELEASE = { x: XC(105), y: 0.052, z: 0.150, len: 0.141, tip: 0.217 };   // eje de la horquilla de desembrague y su palanca, al lado del copiloto (marco de la caja)
 
-const latheX = (pf, seg = 36) => new THREE.LatheGeometry(pf.map(([r, a]) => new THREE.Vector2(r, a)), seg).rotateZ(-Math.PI / 2);
-const latheZ = (pf, seg = 36) => new THREE.LatheGeometry(pf.map(([r, a]) => new THREE.Vector2(r, a)), seg).rotateX(Math.PI / 2);
 const spur = (rp, n, w, hole = 0.0105) => discX(gearShape(rp + 0.0011, n, 0.0026, hole), w, 10);
-// engranaje cónico: perfil [radio, eje] girado alrededor de y; los tramos de «face» llevan dientes (desplazados a lo largo del eje o del radio)
-function bevelGeo(prof, teeth, face, depth, mode = 'a', twist = 0) {
-  const n = teeth * 2, m = prof.length, pos = [], idx = [];
-  for (let j = 0; j <= n; j++) for (let i = 0; i < m; i++) {
-    const f = face.includes(i), d = f ? (j % 2 ? depth : -depth) : 0, [r, a] = prof[i];
-    const ang = j / n * Math.PI * 2 + (f ? twist * (i - face[0]) : 0), rr = r + (mode === 'r' ? d : 0);
-    pos.push(Math.cos(ang) * rr, a + (mode === 'a' ? d : 0), Math.sin(ang) * rr);
-  }
-  for (let j = 0; j < n; j++) for (let i = 0; i < m - 1; i++) { const p = j * m + i, q = p + m; idx.push(p, q, p + 1, q, q + 1, p + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-}
-
 export function buildDrive(ctx, { eng, E, relS }) {
   const { V, rbox, cylX, cylY, cylZ, tube, add, group, reg } = ctx;
   const root = ctx.world.root;
@@ -43,179 +37,189 @@ export function buildDrive(ctx, { eng, E, relS }) {
   ctx.setLevel('tra');
 
   // ════════ EMBRAGUE (marco del motor; la prensa gira con el volante) ════════
-  const XF = -0.403;                                                        // cara del volante donde apoya el disco
+  const XF = -0.3730;                                                       // cara del volante donde apoya el disco (Ø190 × 130)
   const clG = group('embrague', eng, [0, 0, 0], EXV.embrague);
   const clSpin = sub(clG); E.A.spin.push({ g: clSpin, k: 1 });
-  K('embrague', latheX([[0.12, XF - 0.001], [0.12, XF - 0.007], [0.108, XF - 0.012], [0.102, XF - 0.036], [0.064, XF - 0.043], [0.05, XF - 0.04]], 44), 'cast', { parent: clSpin, ...CASE });   // cubierta
-  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; K('embrague', cylX(0.0045, 0.007, 6), 'chrome', { parent: clSpin, p: [XF - 0.009, Math.cos(a) * 0.114, Math.sin(a) * 0.114], cut: 'tcase' }); }
+  const Lx = pf => pf.map(([r, d]) => [r, XF - d / 1000]);                  // perfil [radio, mm detrás de la cara del volante]
+  K('embrague', lathe(Lx([[0.1235, 9.7], [0.1235, 12.7], [0.1070, 12.9], [0.1035, 15], [0.0985, 37], [0.0945, 43], [0.0700, 45], [0.0600, 41.5], [0.0560, 43], [0.0555, 40], [0.0600, 38.5], [0.0700, 42], [0.0930, 40.3], [0.0960, 36], [0.1005, 14.5], [0.1045, 9.7]]), 56), 'cast', { parent: clSpin, ...CASE });   // cubierta
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + 0.52; K('embrague', cylX(0.0062, 0.007, 6), 'chrome', { parent: clSpin, p: [XF - 0.0160, Math.cos(a) * 0.115, Math.sin(a) * 0.115], cut: 'tcase' }); }
   const pp = sub(clSpin);                                                   // plato de presión
-  dyn(K('embrague', latheX([[0.062, XF - 0.0085], [0.092, XF - 0.0085], [0.092, XF - 0.02], [0.081, XF - 0.025], [0.07, XF - 0.025], [0.062, XF - 0.02], [0.062, XF - 0.0085]], 44), 'brushed', { parent: pp, cut: 'tcase', double: true, press: 'p_cl' }));
-  const dia = sub(clSpin, [XF - 0.027, 0, 0]);                              // resorte de diafragma: anillo con dedos hacia el centro
-  dyn(K('embrague', bevelGeo([[0.088, 0], [0.07, -0.0045], [0.024, -0.016]], 18, [1, 2], 0.0011).rotateZ(-Math.PI / 2), 'spring', { parent: dia, cut: 'tcase', double: true }));
+  dyn(K('embrague', lathe(Lx([[0.0655, 9.0], [0.0960, 9.0], [0.0960, 20], [0.0905, 27.5], [0.0865, 27.5], [0.0830, 21], [0.0655, 19]]), 50), 'brushed', { parent: pp, cut: 'tcase', double: true, press: 'p_cl' }));
+  const dia = sub(clSpin, [XF - 0.0285, 0, 0]);                             // resorte de diafragma: anillo con dedos hacia el centro
+  dyn(K('embrague', bevelGeo([[0.0935, 0], [0.074, -0.0022], [0.0285, -0.0070]], 18, [1, 2], 0.0011).rotateZ(-Math.PI / 2), 'spring', { parent: dia, cut: 'tcase', double: true }));
+  for (const d of [27.6, 33.4]) K('embrague', new THREE.TorusGeometry(0.0745, 0.0013, 6, 48).rotateY(Math.PI / 2), 'steel', { parent: clSpin, p: [XF - d / 1000, 0, 0], cut: 'tcase' });   // alambres donde pivota
   // collarín (tope de desembrague) sobre la guía de la caja, y horquilla con su eje atravesado en la campana
-  const RB0 = XF - 0.043 - DK.gap - 0.008;
+  const RB0 = XF - 0.0358 - DK.gap - 0.0100;
   const rb = sub(clG, [RB0, 0, 0]);
-  dyn(K('emb_collarin', latheX([[0.0172, -0.006], [0.03, -0.006], [0.03, 0.004], [0.0245, 0.008], [0.0172, 0.008], [0.0172, -0.006]], 28), 'machined', { parent: rb }));
-  dyn(K('emb_collarin', latheX([[0.0172, -0.02], [0.022, -0.02], [0.022, -0.006], [0.0172, -0.006]], 20), 'steel', { parent: rb }));
+  dyn(K('emb_collarin', lathe([[0.0245, 0.0100], [0.0310, 0.0100], [0.0335, 0.0075], [0.0355, 0.0040], [0.0355, -0.0070], [0.0320, -0.0085], [0.0245, -0.0085]], 34), 'machined', { parent: rb }));
+  dyn(K('emb_collarin', lathe([[0.0179, 0.0070], [0.0243, 0.0070], [0.0243, -0.0090], [0.0385, -0.0100], [0.0385, -0.0125], [0.0179, -0.0125]], 30), 'steel', { parent: rb }));
   // ════════ CAJA DE CAMBIOS (ejes del furgón: la caja va derecha aunque el motor esté inclinado; contraeje abajo) ════════
   const gb = group('caja', eng, [0, 0, 0], EXV.caja); gb.rotation.x = -TILT;
   const G = (part, geo, kind, o = {}) => K(part, geo, kind, { parent: gb, ...o });
-  G('caja', latheX([[0.152, -0.404], [0.152, -0.43], [0.108, -0.5], [0.086, -0.538]], 44), 'alu', CASE);                       // campana
-  G('caja', rbox(0.253, 0.176, 0.122, 0.02), 'alu', { p: [-0.6635, -0.015, 0], ...CASE });                                   // carcasa
-  for (const x of [X.wallF, X.wallC, X.wallR]) G('caja', rbox(0.007, 0.166, 0.114, 0.002), 'alu', { p: [x, -0.015, 0], cut: 'tcase' });   // paredes con los rodamientos
-  G('caja', rbox(0.1, 0.052, 0.104, 0.012), 'alu', { p: [X.sel, 0.092, 0.01], ...CASE });                                    // caja del selector, arriba
-  G('caja', latheX([[0.054, -0.79], [0.052, -0.845], [0.034, -0.88], [0.032, -0.932]], 28), 'alu', CASE);                     // extensión trasera
-  G('caja', latheX([[0.0165, -0.45], [0.0165, -0.54]], 20), 'alu', { cut: 'tcase', double: true });                           // guía del collarín
-  G('caja', cylX(0.034, 0.008, 20), 'rubber', { p: [-0.934, 0, 0], cut: 'tcase' });                                           // retén de salida
-  G('caja', cylZ(0.011, 0.008, 6), 'chrome', { p: [-0.66, -0.035, 0.064] });                                                  // tapón de llenado y nivel
-  G('caja', cylY(0.011, 0.008, 6), 'chrome', { p: [-0.67, -0.106, 0] });                                                      // tapón de vaciado
-  G('caja', rbox(0.245, 0.06, 0.114, 0.008), 'oil', { p: [-0.6635, -0.07, 0], op: 0.34, cut: 'tcase', double: true, pick: false });   // aceite: 1,3 L
-  for (const [x, y, r] of [[X.wallF, 0, 0.024], [X.wallC, 0, 0.024], [X.wallR, 0, 0.022], [X.wallF, -CD, 0.02], [X.wallC, -CD, 0.02], [X.wallR, -CD, 0.019]]) G('caja', cylX(r, 0.011, 20), 'machined', { p: [x, y, 0] });
+  // carcasa: contorno de su pestaña de atrás visto desde atrás, [derecha, arriba] del eje principal
+  const SEC = [[0.040, 0.0905], [0.058, 0.0880], [0.070, 0.0760], [0.0790, 0.0430], [0.0830, -0.0080], [0.0960, -0.0180], [0.0985, -0.0300], [0.0980, -0.0880], [0.0880, -0.1120], [0.0660, -0.1300], [-0.0560, -0.1300], [-0.0720, -0.1150], [-0.0790, -0.0880], [-0.0790, -0.0150], [-0.0690, 0.0430], [-0.0600, 0.0760], [-0.0480, 0.0880], [-0.0300, 0.0905]];
+  const TH = Array.from({ length: 76 }, (_, i) => Math.PI / 2 - i / 76 * Math.PI * 2), ray = th => { const c = Math.cos(th), q = Math.sin(th); let best = 0;
+    SEC.forEach((a, i) => { const b = SEC[(i + 1) % SEC.length], ex = b[0] - a[0], ey = b[1] - a[1], den = c * ey - q * ex; if (Math.abs(den) < 1e-9) return; const t = (a[0] * ey - a[1] * ex) / den, u = (a[0] * q - a[1] * c) / den; if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6) best = Math.max(best, t); }); return best; };
+  const RS = TH.map(ray), SW = Math.atan2(0.0916, -0.1085), SR = Math.hypot(0.0916, 0.1085);                // rumbo y distancia del motor de partida
+  const nose = (th, r) => { let a = th - SW; a = Math.atan2(Math.sin(a), Math.cos(a)); const h = SR * Math.sin(a); return Math.cos(a) > 0 && Math.abs(h) < r ? [SR * Math.cos(a) - Math.sqrt(r * r - h * h), SR * Math.cos(a) + Math.sqrt(r * r - h * h)] : null; };
+  const hull = (d, r0, k, grow = 0) => TH.map((th, i) => { const n = nose(th, d <= 75 ? 0.0410 : 0.0395); let r = r0 + (RS[i] - r0) * k + grow; if (n) r = d <= 75 ? (d >= 22 ? Math.max(r, n[1]) : r) : Math.min(r, n[0]); return [XC(d), Math.sin(th) * r, Math.cos(th) * r]; });
+  const cased = (rings, o = {}, caps = true) => G('caja', smooth(loft(rings, caps), 0.6), 'alu', { ...CASE, ...o });
+  const shell = (outer, t) => cased([...outer, ...outer.slice().reverse().map(q => q.map(([x, y, z]) => { const r = Math.hypot(y, z), f = (r - t) / r; return [x, y * f, z * f]; })), outer[0]], {}, false);   // pared con espesor
+  const rib = pts => new THREE.ExtrudeGeometry(poly(pts), { depth: 0.005, bevelEnabled: false }).translate(0, 0, -0.0025);
+  shell([[0, 0.1425, 0, 0.0015], [13, 0.1425, 0, 0.0015], [15, 0.1398, 0, 0], [22, 0.1395, 0, 0], [58, 0.1385, 0, 0], [74.9, 0.1370, 0, 0], [75.1, 0.1370, 0, 0], [84, 0.1355, 0.12, 0], [96, 0.1350, 0.38, 0], [108, 0.1350, 0.62, 0], [122, 0.1350, 0.84, 0], [138, 0.1350, 0.97, 0], [150, 0.1350, 1, 0]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0048);   // campana, con el hueco del motor de partida arriba a la izquierda
+  shell([[150, 0, 1, 0], [329, 0, 1, 0]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0055);
+  // pared con espesor hasta la unión con la extensión, y la extensión: una sola pieza que tapa la caja por atrás y sigue en la cola (33.14)
+  shell([[329, 0, 1, 0.006], [343, 0, 1, 0.006]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0095); shell([[343, 0, 1, 0.0045], [351, 0, 1, 0.0045], [354, 0, 1, 0], [453, 0, 1, 0], [461, 0, 1, -0.0015], [467, 0, 1, -0.0075]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0055);
+  { // la caja va en dos mitades, arriba y abajo, y el corte sigue por la campana (33.1): pestaña a cada costado, a la altura de los ejes, con sus pernos parados
+    const at = th => { let k = 0, e = 9; TH.forEach((t, i) => { const d = Math.abs(Math.atan2(Math.sin(t - th), Math.cos(t - th))); if (d < e) { e = d; k = i; } }); return k; }, ds = [0, 13, 15, 58, 84, 96, 108, 122, 138, 150, 200, 260, 329], RR = [[0, 0.1425, 0, 0.0015], [13, 0.1425, 0, 0.0015], [15, 0.1398, 0, 0], [58, 0.1385, 0, 0], [84, 0.1355, 0.12, 0], [96, 0.1350, 0.38, 0], [108, 0.1350, 0.62, 0], [122, 0.1350, 0.84, 0], [138, 0.1350, 0.97, 0], [150, 0.1350, 1, 0], [200, 0, 1, 0], [260, 0, 1, 0], [329, 0, 1, 0]];
+    for (const [s, B] of [[1, [32, 195, 259]], [-1, [20, 189, 255]]]) {
+      const w = RR.map(q => { const p = hull(...q)[at(s > 0 ? 0 : Math.PI)]; return Math.abs(p[2]); }), wAt = d => { for (let i = 1; i < ds.length; i++) if (d <= ds[i]) return w[i - 1] + (w[i] - w[i - 1]) * (d - ds[i - 1]) / (ds[i] - ds[i - 1]); return w[w.length - 1]; };
+      const lip = (g, y) => G('caja', plate([...ds.map((d, i) => [XC(d), s * (w[i] + g)]), ...ds.slice().reverse().map((d, i) => [XC(d), s * (w[ds.length - 1 - i] - 0.0035)])], -y, y), g > 0.0092 ? 'dark' : 'alu', { cut: 'tcase', double: true });
+      lip(0.0090, 0.0075); lip(0.0093, 0.0004);                                                                                                  // la pestaña y la línea donde se juntan
+      for (const d of B) { const z = s * (wAt(d) + 0.0075); G('caja', cylY(0.0100, 0.0340, 20), 'alu', { p: [XC(d), 0.0010, z], cut: 'tcase' }); G('caja', cylY(0.0103, 0.0009, 20), 'dark', { p: [XC(d), 0, z], cut: 'tcase' });
+        G('caja', cylY(0.0098, 0.0016, 20), 'steel', { p: [XC(d), 0.0188, z], cut: 'tcase' }); G('caja', cylY(0.0076, 0.0064, 6), 'chrome', { p: [XC(d), 0.0228, z], cut: 'tcase' }); } }
+    for (const [d, z] of [[163, 0.0500], [163, -0.0440], [318, 0.0500], [318, -0.0440]]) { G('caja', cylY(0.0115, 0.0200, 20), 'alu', { p: [XC(d), 0.0880, z], ...CASE }); G('caja', cylY(0.0098, 0.0016, 20), 'steel', { p: [XC(d), 0.0988, z], cut: 'tcase' }); G('caja', cylY(0.0076, 0.0064, 6), 'chrome', { p: [XC(d), 0.1028, z], cut: 'tcase' }); }   // los cuatro de arriba, que bajan junto a los ejes
+    G('caja', rbox(0.0290, 0.0080, 0.0160, 0.0038), 'rubber', { p: [XC(44), 0.1398, 0.0120], cut: 'tcase' });                                               // tapón de goma: por ahí se ve la marca del punto en el volante (33.9)
+  }
+  { const th2 = i => TH[(i * 4 + 2) % 76]; for (let i = 0; i < 19; i += 2) { const th = th2(i), r = ray(th) + 0.0015; G('caja', cylX(0.0055, 0.006, 6), 'chrome', { p: [XC(327), Math.sin(th) * r, Math.cos(th) * r], cut: 'tcase' }); }
+    for (const th of [2.45, 1.95, 1.15, 0.62, -0.42, -1.02, -2.10, -2.66]) { const r = ray(th) - 0.0010; G('caja', cylX(0.0088, 0.1080, 18), 'alu', { p: [XC(407), Math.sin(th) * r, Math.cos(th) * r], ...CASE }); G('caja', cylX(0.0090, 0.0014, 18), 'steel', { p: [XC(461.8), Math.sin(th) * r, Math.cos(th) * r], cut: 'tcase' }); G('caja', cylX(0.0068, 0.0060, 6), 'chrome', { p: [XC(465), Math.sin(th) * r, Math.cos(th) * r], cut: 'tcase' }); } }   // cañones por donde pasan los pernos largos (33.16)
+  // paredes de adentro, con los asientos de los rodamientos
+  const plateAt = (d, w) => cased([d, d + w].map(q => hull(q, 0, 1, -0.0055)), { casing: false });
+  plateAt(137, 7); plateAt(326, 7); plateAt(460, 6);
+  // costillas de arriba: ahí van las horquillas y el enclavamiento (corte 13-3)
+  for (const [d, w] of [[206, 20], [247, 17], [286, 20]]) G('caja', rbox(w / 1000, 0.022, 0.056, 0.006), 'alu', { p: [XC(d), 0.0930, 0.002], ...CASE });
+  // torre del selector: el eje atravesado del cambio, con su enclavamiento, y detrás el eje parado de la selección
+  G('caja', rbox(0.090, 0.012, 0.104, 0.004), 'alu', { p: [XC(420), 0.0955, 0.004], ...CASE });
+  G('caja', new THREE.CylinderGeometry(0.0255, 0.0255, 0.092, 28, 1, false, Math.PI / 2 - 0.25, Math.PI + 0.5).rotateX(Math.PI / 2), 'alu', { p: [X.sel, 0.1060, 0.004], ...CASE });
+  G('caja', cylY(0.0115, 0.024, 20), 'alu', { p: [X.sel, 0.1385, 0.004], cut: 'tcase' }); G('caja', cylY(0.0098, 0.006, 6), 'chrome', { p: [X.sel, 0.1530, 0.004], cut: 'tcase' });
+  G('caja', cylY(0.0175, 0.040, 24), 'alu', { p: [XC(443), 0.1200, 0.018], cut: 'tcase' }); G('caja', cylY(0.0180, 0.014, 24, 0.0130), 'plastic', { p: [XC(443), 0.1470, 0.018], cut: 'tcase' });
+  for (const [d, z] of [[384, 0.050], [384, -0.042], [456, 0.050], [456, -0.042]]) G('caja', cylY(0.0060, 0.006, 6), 'chrome', { p: [XC(d), 0.1045, z], cut: 'tcase' });
+  // respiradero sobre la tapa del cambio (34.34)
+  G('caja', cylY(0.0056, 0.0140, 14), 'steel', { p: [XC(388), 0.1080, -0.0300], cut: 'tcase' }); G('caja', cylY(0.0092, 0.0066, 20), 'steel', { p: [XC(388), 0.1180, -0.0300], cut: 'tcase' });
+  // cola de la extensión, con su retén
+  G('caja', lathe([[0.0590, XC(467)], [0.0560, XC(478)], [0.0440, XC(497)], [0.0365, XC(515)], [0.0365, XC(556)], [0.0330, XC(559)], [0.0290, XC(559)], [0.0290, XC(520)], [0.0350, XC(505)], [0.0500, XC(477)], [0.0540, XC(467)]], 40), 'alu', CASE);
+  for (const a of [0, 1.57, 3.14, 4.71]) { const m = G('caja', rib(a ? [[XC(467), 0.052], [XC(467), 0.086], [XC(478), 0.079], [XC(490), 0.050], [XC(514), 0.040], [XC(514), 0.034]] : [[XC(467), 0.052], [XC(467), 0.062], [XC(480), 0.0585], [XC(500), 0.045], [XC(514), 0.039], [XC(514), 0.034]]), 'alu', { cut: 'tcase' }); m.rotation.x = a; }
+  G('caja', lathe([[0.0175, XC(73)], [0.0175, XC(112)], [0.0230, XC(122)], [0.0380, XC(130)], [0.0380, XC(137)], [0.0145, XC(137)], [0.0145, XC(73)]], 28), 'alu', { cut: 'tcase', double: true });   // guía del collarín
+  G('caja', lathe([[0.0290, XC(549)], [0.0290, XC(558)], [0.0192, XC(558)], [0.0192, XC(549)]], 28), 'rubber', { cut: 'tcase' });                                          // retén de salida
+  G('caja', cylX(0.0125, 0.008, 6), 'chrome', { p: [XC(471), -0.0420, 0.0510], cut: 'tcase' });                                             // tapón de llenado y nivel: atrás, a la derecha
+  G('caja', cylX(0.0125, 0.008, 6), 'chrome', { p: [XC(471), -0.1180, 0.0010], cut: 'tcase' });                                             // tapón de vaciado
+  // aceite: 1,3 L, a la altura del tapón de nivel
+  { const oil = SEC.map(([z, y]) => [z * 0.93, Math.min(-0.0440, y * 0.945)]); G('caja', smooth(loft([XC(152), XC(458)].map(x => oil.map(([z, y]) => [x, y, z]))), 0.6), 'oil', { op: 0.34, cut: 'tcase', double: true, pick: false }); }
+  for (const [x, y, z, r] of [[X.wallF, 0, 0, 0.0360], [X.wallC, 0, 0, 0.0330], [X.wallR, 0, 0, 0.0310], [X.wallF, CY, CZ, 0.0295], [X.wallC, CY, CZ, 0.0280], [XC(432), CY, CZ, 0.0250]]) G('caja', lathe([[r * 0.42, -0.0085], [r, -0.0085], [r, 0.0085], [r * 0.42, 0.0085]], 30), 'machined', { p: [x, y, z] });
 
   const fork = sub(gb, [relS[0], relS[1], 0]);
-  dyn(K('emb_collarin', cylZ(0.007, 0.2, 12), 'machined', { parent: fork, p: [0, 0, -0.04] }));
-  for (const z of [-0.026, 0.026]) dyn(K('emb_collarin', rbox(0.006, relS[1] + 0.004, 0.007, 0.002), 'cast', { parent: fork, p: [0, -relS[1] / 2, z] }));
-  dyn(K('emb_collarin', rbox(0.007, 0.016, 0.06, 0.002), 'cast', { parent: fork, p: [0, -0.012, 0] }));
-  const gIn = sub(gb), gC = sub(gb, [0, -CD, 0]), gOut = sub(gb);
+  dyn(K('emb_collarin', cylZ(0.0085, 0.212, 16), 'machined', { parent: fork, p: [0, 0, 0.044] }));                               // eje: cruza la campana y sale por la derecha
+  for (const z of [-0.0405, 0.0405]) { dyn(K('emb_collarin', rbox(0.0125, 0.034, 0.0075, 0.003), 'cast', { parent: fork, p: [0, -0.012, z] })); dyn(K('emb_collarin', rbox(0.0085, 0.036, 0.0070, 0.003), 'cast', { parent: fork, p: [0.002, -0.040, z] })); dyn(K('emb_collarin', cylZ(0.0045, 0.012, 12), 'machined', { parent: fork, p: [0.002, -0.052, z * 0.94] })); }
+  dyn(K('emb_collarin', cylZ(0.0135, 0.088, 20), 'cast', { parent: fork }));
+  const gIn = sub(gb), gC = sub(gb, [0, CY, CZ]), gOut = sub(gb);
   const pr = (nc, nm) => [CD * nc / (nc + nm), CD * nm / (nc + nm)];
-  const dogGeo = discX(gearShape(0.0212, 26, 0.0018, 0.0105), 0.0055, 8);
+  // sincronizadores: baja (1.ª-2.ª), alta (3.ª-4.ª) y 5.ª-R; radio de afuera de cada manguito
+  const HUBS = [X.lo, X.hi, X.r5], HR = [0.0520, 0.0440, 0.0406], sleeves = [], HOLE = 0.0158, W = 0.0162;
+  const dog = k => discX(gearShape(HR[k] - 0.0078, 30, 0.0018, HOLE), 0.0046, 8);
   // eje de entrada: gira con el disco de embrague y lleva el engranaje de mando (23 dientes)
-  const [rIn, rCd] = pr(DK.prim[0], DK.prim[1]);
-  K('caja_primario', cylX(0.0098, 0.196, 16), 'bar', { parent: gIn, p: [-0.482, 0, 0], press: 'p_in' });
-  K('caja_primario', discX(gearShape(0.0112, 18, 0.0013), 0.04, 6), 'bar', { parent: gIn, p: [XF - 0.014, 0, 0], press: 'p_in' });   // estrías del disco
-  K('caja_primario', spur(rIn, DK.prim[0], 0.015), 'bar', { parent: gIn, p: [X.in, 0, 0], press: 'p_in' });
-  K('caja_primario', dogGeo, 'bar', { parent: gIn, p: [X.in - 0.0112, 0, 0], press: 'p_in' });
+  const [rIn, rCd] = pr(DK.prim[0], DK.prim[1]), bar = (r, a, b, seg = 18) => [cylX(r, (b - a) / 1000, seg), [XC((a + b) / 2), 0, 0]];
+  for (const [r, a, b] of [[0.0058, 11, 43], [0.0107, 73, 100], [0.0130, 100, 154]]) { const [g, q] = bar(r, a, b); K('caja_primario', g, 'bar', { parent: gIn, p: q, press: 'p_in' }); }
+  K('caja_primario', discX(gearShape(0.0112, 18, 0.0013), 0.030, 6), 'bar', { parent: gIn, p: [XC(58), 0, 0], press: 'p_in' });   // estrías del disco
+  K('caja_primario', spur(rIn, DK.prim[0], W, 0.0125), 'bar', { parent: gIn, p: [X.in, 0, 0], press: 'p_in' });
+  K('caja_primario', dog(1), 'bar', { parent: gIn, p: [X.hi + 0.0192, 0, 0], press: 'p_in' });
   // disco de embrague: forros, alma de acero, cubo estriado y 4 amortiguadores de goma (manual)
   const disc = sub(gIn);
-  for (const dx of [-0.0018, -0.0067]) dyn(K('emb_disco', latheX([[0.062, dx + 0.0016], [0.09, dx + 0.0016], [0.09, dx - 0.0016], [0.062, dx - 0.0016], [0.062, dx + 0.0016]], 44), 'copper', { parent: disc, p: [XF, 0, 0], press: 'p_cl' }));
-  dyn(K('emb_disco', latheX([[0.02, -0.0036], [0.088, -0.0036], [0.088, -0.0049], [0.02, -0.0049]], 44), 'steel', { parent: disc, p: [XF, 0, 0], press: 'p_cl' }));
-  dyn(K('emb_disco', discX(gearShape(0.021, 18, 0.0012, 0.0112), 0.03, 8), 'machined', { parent: disc, p: [XF - 0.012, 0, 0], press: 'p_cl' }));
-  for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.6; dyn(K('emb_disco', cylX(0.008, 0.012, 12), 'rubber', { parent: disc, p: [XF - 0.0045, Math.cos(a) * 0.04, Math.sin(a) * 0.04] })); }
+  for (const d of [1.9, 6.9]) dyn(K('emb_disco', lathe([[0.065, XF - d / 1000 + 0.0017], [0.095, XF - d / 1000 + 0.0017], [0.095, XF - d / 1000 - 0.0017], [0.065, XF - d / 1000 - 0.0017]], 52), 'copper', { parent: disc, press: 'p_cl' }));
+  dyn(K('emb_disco', lathe([[0.0210, XF - 0.0038], [0.0930, XF - 0.0038], [0.0930, XF - 0.0050], [0.0210, XF - 0.0050]], 48), 'steel', { parent: disc, press: 'p_cl' }));
+  for (const d of [0.4, 8.6]) dyn(K('emb_disco', lathe([[0.0235, XF - d / 1000 + 0.0006], [0.0520, XF - d / 1000 + 0.0006], [0.0520, XF - d / 1000 - 0.0006], [0.0235, XF - d / 1000 - 0.0006]], 44), 'steel', { parent: disc, press: 'p_cl' }));
+  dyn(K('emb_disco', discX(gearShape(0.0235, 18, 0.0008, 0.0113), 0.022, 8), 'machined', { parent: disc, p: [XF - 0.0100, 0, 0], press: 'p_cl' }));
+  for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.6; dyn(K('emb_disco', cylX(0.0092, 0.0125, 16), 'rubber', { parent: disc, p: [XF - 0.0045, Math.cos(a) * 0.0385, Math.sin(a) * 0.0385] })); }
   // contraeje (tren fijo): siempre engranado con el eje de entrada
-  const CX = [[X.in, rCd, DK.prim[1]], [X.g3, pr(...DK.pair[3])[0], 31], [X.g2, pr(...DK.pair[2])[0], 25], [X.g1, pr(...DK.pair[1])[0], 15], [X.gR, 0.01485, 18], [X.g5, pr(...DK.pair[5])[0], 44]];
-  K('caja_intermediario', cylX(0.0115, 0.258, 16), 'steel', { parent: gC, p: [-0.6625, 0, 0], press: 'p_c' });
-  for (const [x, r, n] of CX) K('caja_intermediario', spur(r, n, x < X.wallC ? 0.014 : 0.015, 0.011), 'steel', { parent: gC, p: [x, 0, 0], press: 'p_c' });
+  const RM = 0.0457, RC = RM * DK.pair.R[0] / DK.pair.R[1], RI = RM * DK.idler / DK.pair.R[1];                     // marcha atrás: radios según los dientes
+  const CX = [[X.in, rCd, DK.prim[1]], [X.g3, pr(...DK.pair[3])[0], 31], [X.g2, pr(...DK.pair[2])[0], 25], [X.g1, pr(...DK.pair[1])[0], 15], [X.gR, RC, 18], [X.g5, pr(...DK.pair[5])[0], 44]];
+  for (const [r, a, b] of [[0.0125, 128, 154], [0.0175, 154, 320], [0.0125, 320, 442]]) { const [g, q] = bar(r, a, b); K('caja_intermediario', g, 'steel', { parent: gC, p: q, press: 'p_c' }); }
+  for (const [x, r, n] of CX) K('caja_intermediario', spur(r, n, W, 0.0122), 'steel', { parent: gC, p: [x, 0, 0], press: 'p_c' });
   // eje principal (salida) con los engranajes locos de 3.ª, 2.ª, 1.ª, marcha atrás y 5.ª
-  K('caja_secundario', cylX(0.0105, 0.377, 16), 'bar', { parent: gOut, p: [-0.7665, 0, 0], press: 'p_out' });
-  K('caja_secundario', discX(gearShape(0.016, 8, 0.003, 0.0105), 0.016, 8), 'brass', { parent: gOut, p: [X.spd, 0, 0] });      // sinfín del velocímetro
-  K('caja_secundario', discX(gearShape(0.0118, 20, 0.0012), 0.07, 6), 'bar', { parent: gOut, p: [-0.905, 0, 0], press: 'p_out' });
+  for (const [r, a, b] of [[0.0085, 160, 178], [0.0150, 178, 442], [0.0125, 442, 505]]) { const [g, q] = bar(r, a, b); K('caja_secundario', g, 'bar', { parent: gOut, p: q, press: 'p_out' }); }
+  K('caja_secundario', discX(gearShape(0.0238, 12, 0.0032, 0.0122), 0.0135, 8), 'brass', { parent: gOut, p: [X.spd, 0, 0] });      // sinfín del velocímetro
+  K('caja_secundario', discX(gearShape(0.0126, 20, 0.0012), 0.085, 6), 'bar', { parent: gOut, p: [XC(547), 0, 0], press: 'p_out' });
   const FREE = {};
-  for (const [key, x, side] of [[3, X.g3, 1], [2, X.g2, -1], [1, X.g1, 1], ['R', X.gR, -1], [5, X.g5, 1]]) {
-    const g = sub(gb, [x, 0, 0]), [nc, nm] = DK.pair[key], rp = key === 'R' ? 0.0338 : pr(nc, nm)[1];
-    K('caja_secundario', spur(rp, nm, x < X.wallC ? 0.014 : 0.015), 'machined', { parent: g, press: 'p_' + key });
-    K('caja_secundario', dogGeo, 'machined', { parent: g, p: [side * 0.0112, 0, 0], press: 'p_' + key });
+  for (const [key, x, side, hub] of [[3, X.g3, 1, 1], [2, X.g2, -1, 0], [1, X.g1, 1, 0], ['R', X.gR, -1, 2], [5, X.g5, 1, 2]]) {
+    const g = sub(gb, [x, 0, 0]), [nc, nm] = DK.pair[key], rp = key === 'R' ? RM : pr(nc, nm)[1], dx = HUBS[hub] - side * 0.0192 - x;    // dientes de enganche, a 19 mm del cubo
+    K('caja_secundario', spur(rp, nm, W, HOLE), 'machined', { parent: g, press: 'p_' + key });
+    K('caja_secundario', dog(hub), 'machined', { parent: g, p: [dx, 0, 0], press: 'p_' + key });
+    K('caja_secundario', cylX(HR[hub] - 0.0135, Math.max(0.002, Math.abs(dx) - W / 2), 28), 'machined', { parent: g, p: [Math.sign(dx) * (W / 2 + Math.abs(dx)) / 2, 0, 0], press: 'p_' + key });
     FREE[key] = { g, k: nc / nm / PRIM * (key === 'R' ? -1 : 1) };
   }
   // piñón loco de marcha atrás: entre el contraeje y el eje principal, invierte el giro
-  const IY = -0.0421, IZ = -0.0276;
+  const d1 = RC + RI, d2 = RM + RI, ia = (d2 * d2 + CD * CD - d1 * d1) / (2 * CD), ib = Math.sqrt(d2 * d2 - ia * ia), IY = (CY * ia + CZ * ib) / CD, IZ = (CZ * ia - CY * ib) / CD;
   const idler = sub(gb, [X.gR, IY, IZ]);
-  K('caja_retro', spur(0.0165, DK.idler, 0.014, 0.006), 'machined', { parent: idler, press: 'p_R' });
-  G('caja_retro', cylX(0.006, 0.036, 10), 'bar', { p: [X.gR, IY, IZ] });
-  // sincronizadores: cubo estriado al eje, anillos de bronce y manguito que se corre hasta los dientes del engranaje
-  const HUBS = [X.lo, X.hi, X.r5], sleeves = [];
+  K('caja_retro', spur(RI, DK.idler, 0.0150, 0.0085), 'machined', { parent: idler, press: 'p_R' });
+  G('caja_retro', cylX(0.0083, 0.044, 14), 'bar', { p: [X.gR + 0.006, IY, IZ] });
+  // cubo estriado al eje, anillos de bronce y manguito que se corre hasta los dientes del engranaje
   HUBS.forEach((x, k) => {
-    K('caja_sincros', discX(gearShape(0.0222, 24, 0.0014, 0.0105), 0.013, 8), 'steel', { parent: gOut, p: [x, 0, 0], press: 'p_s' + k });
-    for (const s of [-1, 1]) K('caja_sincros', discX(gearShape(0.0226, 26, 0.0016, 0.0185), 0.0028, 8), 'brass', { parent: gOut, p: [x + s * 0.0085, 0, 0] });
+    const r = HR[k], ri = r - 0.0075;
+    K('caja_sincros', discX(gearShape(ri - 0.0004, 30, 0.0014, 0.0150), 0.0105, 8), 'steel', { parent: gOut, p: [x, 0, 0], press: 'p_s' + k });
+    K('caja_sincros', lathe([[ri - 0.0050, -0.0098], [ri - 0.0014, -0.0098], [ri - 0.0014, 0.0098], [ri - 0.0050, 0.0098]], 32), 'steel', { parent: gOut, p: [x, 0, 0], press: 'p_s' + k });
+    for (const s of [-1, 1]) K('caja_sincros', discX(gearShape(ri - 0.0002, 30, 0.0016, ri - 0.0085), 0.0040, 8), 'brass', { parent: gOut, p: [x + s * 0.0138, 0, 0] });
     const sl = sub(gOut, [x, 0, 0]);
-    dyn(K('caja_sincros', latheX([[0.0228, -0.0075], [0.0305, -0.0075], [0.0305, -0.003], [0.027, -0.003], [0.027, 0.003], [0.0305, 0.003], [0.0305, 0.0075], [0.0228, 0.0075], [0.0228, -0.0075]], 32), 'chrome', { parent: sl, press: 'p_s' + k }));
+    dyn(K('caja_sincros', lathe([[ri, -0.0110], [r, -0.0110], [r, -0.0045], [r - 0.0048, -0.0045], [r - 0.0048, 0.0045], [r, 0.0045], [r, 0.0110], [ri, 0.0110]], 40), 'chrome', { parent: sl, press: 'p_s' + k }));
     sleeves.push(sl);
   });
-  // ejes selectores con sus horquillas (1.ª-2.ª, 3.ª-4.ª y 5.ª-R)
-  const YR = 0.062, ZR = [-0.016, 0, 0.016], rods = [];
-  const arcGeo = new THREE.TorusGeometry(0.02875, 0.0028, 6, 20, Math.PI).rotateY(Math.PI / 2);
+  // ejes selectores con sus horquillas (1.ª-2.ª, 3.ª-4.ª y 5.ª-R): barras de Ø15, 70 mm sobre el eje principal
+  const YR = 0.0703, ZP = 0.0180, ZR = [-ZP, 0, ZP], rods = [], FL = 0.036;                      // FL: del eje del cambio a las barras
   HUBS.forEach((x, k) => {
-    const rg = sub(gb); rods.push(rg);
+    const rg = sub(gb); rods.push(rg); const rf = HR[k] - 0.0021, x0 = XC([262, 183, 366][k]), x1 = XC(424);
     const R = (geo, kind, p) => dyn(K('caja_horquillas', geo, kind, { parent: rg, p }));
-    R(cylX(0.005, 0.236, 10), 'bar', [-0.664, YR, ZR[k]]);
-    for (const s of [-1, 1]) R(rbox(0.006, 0.016, 0.011, 0.0015), 'iron', [X.sel + s * 0.0088, YR + 0.008, ZR[k]]);       // muesca donde entra el dedo selector
-    R(arcGeo, 'iron', [x, 0, 0]);
-    R(tube([[x, 0.031, 0], [x, 0.047, ZR[k] * 0.7], [x, YR, ZR[k]]], 0.0036, false, 10), 'iron', [0, 0, 0]);
+    R(cylX(0.0068, x0 - x1, 14), 'bar', [(x0 + x1) / 2, YR, ZR[k]]);
+    for (const s of [-1, 1]) R(rbox(0.0085, 0.020, 0.0125, 0.002), 'iron', [X.sel + s * 0.0108, YR + 0.007, ZR[k]]);       // muesca donde entra el dedo selector
+    R(new THREE.TorusGeometry(rf, 0.0038, 8, 28, Math.PI).rotateY(Math.PI / 2), 'iron', [x, 0, 0]);
+    R(tube([[x, rf, 0], [x, (rf + YR) / 2, ZR[k] * 0.6], [x, YR, ZR[k]]], 0.0048, false, 12), 'iron', [0, 0, 0]);
+    R(cylX(0.0112, 0.026, 18), 'iron', [x, YR, ZR[k]]);
   });
-  // selector: un eje atravesado que se corre (selección) y gira (cambio); afuera, sus dos palancas con los cables
-  const YS = 0.092, selG = sub(gb, [X.sel, YS, 0]);
-  dyn(K('caja_horquillas', cylZ(0.0055, 0.19, 10), 'machined', { parent: selG, p: [0, 0, 0.035] }));
-  dyn(K('caja_horquillas', rbox(0.0075, 0.03, 0.0075, 0.002), 'iron', { parent: selG, p: [0, -0.013, 0] }));              // dedo selector
-  dyn(K('palanca', rbox(0.008, 0.052, 0.006, 0.002), 'steel', { parent: selG, p: [0, 0.022, 0.105] }));                    // palanca del eje de cambio
-  dyn(K('palanca', cylZ(0.004, 0.014, 8), 'machined', { parent: selG, p: [0, 0.045, 0.105] }));
-  G('caja', cylZ(0.012, 0.02, 12), 'rubber', { p: [X.sel, YS, 0.07] });                                                    // fuelle del eje
-  const CRP = [X.sel + 0.03, YS, 0.13], selCr = sub(gb, CRP);                                                              // palanca de selección: escuadra que empuja el eje
-  dyn(K('palanca', rbox(0.034, 0.006, 0.008, 0.002), 'steel', { parent: selCr, p: [-0.015, 0, 0] }));
-  dyn(K('palanca', rbox(0.008, 0.006, 0.034, 0.002), 'steel', { parent: selCr, p: [0, 0, 0.015] }));
-  dyn(K('palanca', cylY(0.005, 0.022, 8), 'machined', { parent: selCr }));
-  G('palanca', rbox(0.05, 0.005, 0.03, 0.002), 'steel', { p: [CRP[0] - 0.01, YS - 0.012, 0.115] });                         // soporte de la escuadra
-  const BS = V(X.sel + 0.092, YS + 0.045, 0.105), BQ = V(CRP[0] + 0.092, YS, 0.16);                                        // finales de funda de los dos cables
-  G('palanca', rbox(0.006, 0.07, 0.02, 0.002), 'steel', { p: [BS.x, YS + 0.02, BS.z] });
-  G('palanca', rbox(0.006, 0.02, 0.085, 0.002), 'steel', { p: [BQ.x, YS, 0.125] });
-  for (const b of [BS, BQ]) G('palanca', cylX(0.007, 0.022, 10), 'brass', { p: [b.x + 0.006, b.y, b.z] });
-  const wSh = dyn(G('palanca', cylY(0.0015, 1, 6), 'machined')), wSe = dyn(G('palanca', cylY(0.0015, 1, 6), 'machined'));
+  // selector: un eje atravesado que se corre (selección) y gira (cambio), 106 mm sobre el principal; afuera, por la derecha, la
+  // palanca del cambio, hacia abajo, y la de la selección, sobre su eje parado: a cada una llega un cable
+  const YS = 0.1060, SHL = 0.046, selG = sub(gb, [X.sel, YS, 0]);
+  dyn(K('caja_horquillas', cylZ(0.0085, 0.150, 16), 'machined', { parent: selG, p: [0, 0, 0.032] }));
+  dyn(K('caja_horquillas', cylZ(0.0150, 0.024, 20), 'iron', { parent: selG })); dyn(K('caja_horquillas', rbox(0.0092, 0.030, 0.0092, 0.003), 'iron', { parent: selG, p: [0, -0.0240, 0] }));              // dedo selector
+  dyn(K('palanca', rbox(0.0140, SHL + 0.016, 0.0055, 0.002), 'steel', { parent: selG, p: [0, -SHL / 2, 0.1000] }));                    // palanca del eje de cambio
+  dyn(K('palanca', cylZ(0.0042, 0.020, 10), 'machined', { parent: selG, p: [0, -SHL, 0.1105] }));
+  G('caja', cylZ(0.0135, 0.022, 18), 'rubber', { p: [X.sel, YS, 0.0745] });                                                    // fuelle del eje
+  const CRP = [XC(443), 0.1560, 0.018], CRL = 0.049, selCr = sub(gb, CRP);                                                    // palanca de selección
+  dyn(K('palanca', rbox(0.0120, 0.0045, CRL + 0.012, 0.002), 'steel', { parent: selCr, p: [0, 0, CRL / 2] }));
+  dyn(K('palanca', cylY(0.0042, 0.020, 10), 'machined', { parent: selCr, p: [0, 0.0090, CRL] })); dyn(K('palanca', cylY(0.0075, 0.010, 14), 'machined', { parent: selCr }));
+  const BS = V(X.sel + 0.112, YS - SHL, 0.1165), BQ = V(CRP[0] + 0.118, CRP[1] + 0.0140, CRP[2] + CRL);                        // finales de funda de los dos cables
+  G('palanca', rbox(0.005, 0.046, 0.044, 0.002), 'steel', { p: [BS.x, BS.y - 0.004, BS.z - 0.016] });
+  G('palanca', rbox(0.005, 0.088, 0.024, 0.002), 'steel', { p: [BQ.x, BQ.y - 0.034, BQ.z] });
+  for (const b of [BS, BQ]) G('palanca', cylX(0.0075, 0.024, 12), 'brass', { p: [b.x + 0.006, b.y, b.z] });
+  const wSh = dyn(G('palanca', cylY(0.0016, 1, 6), 'machined')), wSe = dyn(G('palanca', cylY(0.0016, 1, 6), 'machined'));
   // yugo deslizante: estriado sobre la salida de la caja, se corre cuando la suspensión trabaja
-  K('cardan', cylX(0.019, 0.09, 18), 'steel', { parent: gOut, p: [-0.912, 0, 0], press: 'p_prop' });
-  K('cardan', cylX(0.03, 0.01, 18), 'steel', { parent: gOut, p: [X.yoke + 0.03, 0, 0], press: 'p_prop' });
-  for (const s of [-1, 1]) K('cardan', rbox(0.042, 0.03, 0.01, 0.003), 'steel', { parent: gOut, p: [X.yoke + 0.006, 0, s * 0.031], press: 'p_prop' });
+  K('cardan', lathe([[0.0130, XC(503)], [0.0188, XC(503)], [0.0188, XC(558)], [0.0300, XC(562)], [0.0300, XC(572)], [0.0355, XC(586)], [0.0355, XC(590)], [0.0130, XC(590)]], 32), 'steel', { parent: gOut, press: 'p_prop' });
+  for (const g of forkGeo(XC(584), 0.0355, X.yoke)) K('cardan', g, 'steel', { parent: gOut, press: 'p_prop' });
   eng.updateMatrixWorld(true);
 
-  // ════════ PALANCA Y CABLES (cabina) ════════
-  const LP = V(0.235, 0.46, -0.03);
-  const lever = group('palanca', root, LP.toArray(), EXV.palanca);
-  dyn(K('palanca', tube([[0, 0, 0], [-0.01, 0.24, 0.01], [-0.035, 0.44, 0.01]], 0.009), 'steel', { parent: lever }));       // sale del piso frente a la caja de la calefacción (foto)
-  { const m = dyn(K('palanca', new THREE.CapsuleGeometry(0.017, 0.085, 6, 14), 'dark', { parent: lever, p: [-0.041, 0.495, 0.01] })); m.rotation.z = 0.12; }   // empuñadura larga de goma (foto)
-  dyn(K('palanca', cylY(0.006, 0.05, 8), 'steel', { parent: lever, p: [0, -0.025, 0] }));
-  add('palanca', new THREE.ConeGeometry(0.045, 0.06, 16), 'rubber', { p: [LP.x, 0.485, LP.z], ex: EXV.palanca });           // fuelle
-  add('palanca', rbox(0.1, 0.05, 0.08, 0.01), 'dark', { p: [LP.x, 0.43, LP.z], ex: EXV.palanca });                          // caja de la palanca
-  [BS, BQ].forEach((b, k) => { const w = gb.localToWorld(b.clone().add(V(0.017, 0, 0)));                                    // fundas: por la derecha del radiador y sobre la caja (recorrido aprox.)
-    add('palanca', tube([[0.2 - k * 0.03, 0.42, k * 0.03], [0.14, 0.395 - k * 0.01, 0.2 + k * 0.02], [0.0, 0.385 - k * 0.01, 0.275 + k * 0.02], [-0.3, 0.41, 0.24 + k * 0.02], [w.x + 0.12, w.y + 0.012, w.z + 0.03], w], 0.005, false, 80), 'dark', { ex: EXV.palanca }); });
+  // ════════ PALANCA Y SUS DOS CABLES (cabina: shift3d.js) ════════
+  const SHIFT = buildShift(ctx, EXV.palanca);
+  // las fundas corren hacia atrás, cruzan la tapa central por la abrazadera del lomo y bajan por la derecha del motor hasta el costado de la caja (del lomo a la caja, recorrido supuesto)
+  const FUNDA = [[[-0.2788, 0.7773, 0.0193], [-0.3306, 0.7398, 0.0462], [-0.3702, 0.7065, 0.0731], [-0.4087, 0.6761, 0.0956], [-0.4516, 0.6496, 0.1179], [-0.4946, 0.6208, 0.1372], [-0.5364, 0.587, 0.1459], [-0.5794, 0.5522, 0.1487], [-0.6241, 0.5185, 0.1488], [-0.6712, 0.4887, 0.1491], [-0.7288, 0.4619, 0.1477]],
+    [[-0.2803, 0.7817, 0.0062], [-0.3325, 0.7511, 0.0321], [-0.3711, 0.7185, 0.0599], [-0.4087, 0.6876, 0.0819], [-0.4512, 0.6594, 0.1031], [-0.4944, 0.6289, 0.1227], [-0.5373, 0.596, 0.1328], [-0.5809, 0.5609, 0.1362], [-0.6307, 0.5266, 0.1343], [-0.6981, 0.5091, 0.1231], [-0.7668, 0.5252, 0.1077]]];
+  [BS, BQ].forEach((b, k) => { const w = gb.localToWorld(b.clone().add(V(0.017, 0, 0)));
+    add('palanca', tube([SHIFT.ends[k], SHIFT.ends[k].clone().add(V(-0.030, 0, 0)), CLAMP[k], ...FUNDA[k], w], 0.0048, false, 150), 'dark', { ex: EXV.palanca }); });
 
   // ════════ CARDÁN: tubo con dos crucetas ════════
-  const J1 = gb.localToWorld(V(X.yoke, 0, 0)), YP = -0.018, J2 = V(-WB + 0.25, RW + YP, 0), PL = J1.distanceTo(J2);
+  const J1 = gb.localToWorld(V(X.yoke, 0, 0)), J2 = jointAt(), PL = J1.distanceTo(J2);
   const propG = new THREE.Group(); propG.position.copy(J1); propG.lookAt(J2); root.add(propG); reg(propG, 'cardan', EXV.cardan);
   const prop = sub(propG);
-  K('cardan', cylZ(0.0265, PL - 0.11, 20), 'steel', { parent: prop, p: [0, 0, PL / 2], press: 'p_prop' });
-  for (const z of [0.045, PL - 0.045]) K('cardan', cylZ(0.021, 0.022, 16), 'steel', { parent: prop, p: [0, 0, z], press: 'p_prop' });
-  for (const z of [0.008, PL - 0.008]) for (const s of [-1, 1]) K('cardan', rbox(0.03, 0.01, 0.046, 0.003), 'steel', { parent: prop, p: [0, s * 0.031, z + (z < 0.1 ? 0.012 : -0.012)], press: 'p_prop' });
-  for (const z of [0, PL]) {
-    K('cardan_crucetas', cylY(0.008, 0.07, 10), 'machined', { parent: prop, p: [0, 0, z] });
-    K('cardan_crucetas', cylX(0.008, 0.07, 10), 'machined', { parent: prop, p: [0, 0, z] });
-    K('cardan_crucetas', new THREE.SphereGeometry(0.0135, 12, 10), 'machined', { parent: prop, p: [0, 0, z] });
-    for (const s of [-1, 1]) { K('cardan_crucetas', cylY(0.0115, 0.012, 12), 'bar', { parent: prop, p: [0, s * 0.034, z] }); K('cardan_crucetas', cylX(0.0115, 0.012, 12), 'bar', { parent: prop, p: [s * 0.034, 0, z] }); }
+  K('cardan', cylZ(0.0245, PL - 0.076, 32), 'steel', { parent: prop, p: [0, 0, PL / 2], press: 'p_prop' });                                 // tubo de Ø49: empieza a 36 mm de cada cruceta
+  for (const [zc, za] of [[0, 0.0420], [PL, PL - 0.0420]]) {                                                                              // en cada punta, una horquilla soldada: sus orejas van en vertical y las de la caja y el puente, en horizontal
+    for (const g of forkGeo(za, 0.0245, zc)) K('cardan', g.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 0, 1), V(1, 0, 0), V(0, 1, 0))), 'steel', { parent: prop, press: 'p_prop' });
+    K('cardan', new THREE.TorusGeometry(0.0246, 0.0022, 6, 34), 'steel', { parent: prop, p: [0, 0, za + Math.sign(zc - za) * 0.0030] });
+  }
+  K('cardan', rbox(0.0180, 0.0022, 0.0340, 0.0008), 'steel', { parent: prop, p: [0, -0.0250, PL * 0.76] });                                 // contrapeso soldado al tubo (hoja 14-1)
+  for (const z of [0, PL]) {                                                                                                             // cruceta de 25 × 64: cuerpo, cuatro muñones y sus dados de agujas
+    K('cardan_crucetas', new THREE.SphereGeometry(0.0140, 20, 14), 'machined', { parent: prop, p: [0, 0, z], s: [1, 1, 0.82] });
+    K('cardan_crucetas', cylY(0.0088, 0.0420, 16), 'machined', { parent: prop, p: [0, 0, z] }); K('cardan_crucetas', cylX(0.0088, 0.0420, 16), 'machined', { parent: prop, p: [0, 0, z] });
+    for (const q of [-1, 1]) for (const [geo, p] of [[cylY, [0, q, 0]], [cylX, [q, 0, 0]]]) { const P = d => [p[0] * d, p[1] * d, z];
+      K('cardan_crucetas', geo(0.0125, 0.0125, 24), 'bar', { parent: prop, p: P(0.0258) }); K('cardan_crucetas', geo(0.0104, 0.0012, 22), 'machined', { parent: prop, p: P(0.0325) }); K('cardan_crucetas', geo(0.0112, 0.0030, 20), 'rubber', { parent: prop, p: P(0.0182) }); }
   }
 
-  // ════════ PUENTE TRASERO: carcasa, portador, piñón y corona, satélites, planetarios y palieres ════════
-  const axG = group('diferencial', root, [-WB, RW, 0], EXV.diferencial);
-  const DC = { cut: 'tdiff', double: true, casing: true };
-  const Xd = (part, geo, kind, o = {}) => K(part, geo, kind, { parent: axG, ...o });
-  Xd('diferencial', new THREE.SphereGeometry(0.12, 30, 20), 'cast', { s: [0.92, 1, 0.8], ...DC });
-  for (const s of [-1, 1]) Xd('diferencial', new THREE.CylinderGeometry(0.036, 0.036, 0.43, 20, 1, true).rotateX(Math.PI / 2), 'cast', { p: [0, 0, s * 0.3], ...DC });
-  Xd('diferencial', latheX([[0.1, 0.078], [0.076, 0.13], [0.047, 0.19], [0.042, 0.224]], 30), 'cast', { p: [0, YP, 0], ...DC });           // nariz del portador
-  Xd('diferencial', latheX([[0.086, 0.076], [0.113, 0.076], [0.113, 0.088], [0.086, 0.088]], 30), 'cast', { ...DC });                   // brida del portador
-  for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2; Xd('diferencial', cylX(0.0055, 0.008, 6), 'chrome', { p: [0.093, Math.cos(a) * 0.1, Math.sin(a) * 0.1], cut: 'tdiff' }); }   // 8 pernos (manual)
-  for (const a of [0.9, 2.2, 4.1, 5.4]) Xd('diferencial', rbox(0.1, 0.03, 0.005, 0.002), 'cast', { p: [0.14, YP + Math.cos(a) * 0.058, Math.sin(a) * 0.058], r: [a, 0, 0], cut: 'tdiff' });      // nervios
-  Xd('diferencial', cylX(0.012, 0.008, 6), 'chrome', { p: [-0.111, 0.012, 0] });                                                         // tapón de llenado
-  Xd('diferencial', cylY(0.012, 0.008, 6), 'chrome', { p: [0, -0.121, 0] });                                                             // tapón de vaciado
-  for (const s of [-1, 1]) Xd('diferencial', cylZ(0.036, 0.014, 20), 'machined', { p: [0, 0, s * 0.062] });                              // rodamientos laterales
-  for (const x of [0.118, 0.192]) Xd('diferencial', cylX(0.027, 0.014, 20), 'machined', { p: [x, YP, 0] });                              // rodamientos del piñón
-  // piñón de ataque (8 dientes), algo más abajo que el centro de la corona: engrane hipoide
-  const pinG = sub(axG, [0, YP, 0]);
-  K('dif_pinon_corona', bevelGeo([[0.008, 0.094], [0.0235, 0.092], [0.013, 0.05], [0.012, 0.046]], DK.final[0], [1, 2], 0.0022, 'r', 0.55).rotateZ(-Math.PI / 2), 'machined', { parent: pinG, double: true, press: 'p_dif' });
-  K('dif_pinon_corona', cylX(0.0135, 0.14, 14), 'bar', { parent: pinG, p: [0.162, 0, 0], press: 'p_dif' });
-  K('dif_pinon_corona', cylX(0.042, 0.008, 20), 'steel', { parent: pinG, p: [0.229, 0, 0], press: 'p_dif' });                           // brida del piñón
-  K('cardan', cylX(0.042, 0.008, 20), 'steel', { parent: pinG, p: [0.237, 0, 0], press: 'p_prop' });                                    // brida del cardán, apernada a la del piñón
-  for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.78; K('cardan', cylX(0.005, 0.024, 6), 'chrome', { parent: pinG, p: [0.233, Math.cos(a) * 0.033, Math.sin(a) * 0.033] }); }
-  for (const s of [-1, 1]) K('cardan', rbox(0.042, 0.03, 0.01, 0.003), 'steel', { parent: pinG, p: [0.25 - 0.006, 0, s * 0.031], press: 'p_prop' });
-  // corona (41 dientes), apernada a la caja de satélites; va a la izquierda del piñón
-  const ring = sub(axG);
-  K('dif_pinon_corona', bevelGeo([[0.05, -0.04], [0.09, -0.04], [0.09, -0.0262], [0.053, -0.0135], [0.05, -0.04]], DK.final[1], [2, 3], 0.0015, 'a', 0.3).rotateX(Math.PI / 2), 'machined', { parent: ring, double: true, press: 'p_dif' });
-  K('dif_satelites', latheZ([[0.03, -0.056], [0.03, -0.042], [0.05, -0.04], [0.05, 0.03], [0.03, 0.044], [0.03, 0.056]], 28), 'iron', { parent: ring, cut: 'tdiff', double: true });   // caja de satélites
-  K('dif_satelites', cylX(0.0062, 0.094, 10), 'machined', { parent: ring });                                                             // eje de los satélites
-  const spGeo = bevelGeo([[0.007, 0.033], [0.0212, 0.0305], [0.013, 0.0185], [0.007, 0.0185]], DK.side[0], [1, 2], 0.0013, 'r').rotateZ(-Math.PI / 2);
-  const spiders = [0, Math.PI].map(ry => { const o = sub(ring); o.rotation.y = ry; const g = sub(o); K('dif_satelites', spGeo, 'brass', { parent: g, double: true }); return g; });
-  // palieres semiflotantes, con su planetario estriado en la punta
-  const sideGeo = s => bevelGeo([[0.012, 0.04], [0.03, 0.0255], [0.03, 0.0214], [0.018, 0.0128], [0.012, 0.0128]], DK.side[1], [2, 3], 0.0013, 'a').rotateX(s * Math.PI / 2);
-  const axles = [1, -1].map(s => { const g = sub(axG);                                                                                    // [derecho, izquierdo]
-    K('dif_satelites', sideGeo(s), 'machined', { parent: g, double: true });
-    K('palieres', cylZ(0.0125, 0.53, 14), 'bar', { parent: g, p: [0, 0, s * 0.3] });
-    K('palieres', discX(gearShape(0.0145, 16, 0.0014), 0.03, 6).rotateY(Math.PI / 2), 'bar', { parent: g, p: [0, 0, s * 0.05] });   // estrías
-    K('palieres', cylZ(0.03, 0.016, 18), 'machined', { parent: g, p: [0, 0, s * 0.5] });                                                  // rodamiento de rueda
-    return g; });
+  // ════════ PUENTE TRASERO: en axle3d.js ════════
+  const { axG, pinG, ring, spiders, axles } = buildAxle(ctx, { K, sub, ex: EXV.diferencial });
   ctx.setLevel('van');
 
   // ════════ estado, cinemática y animación ════════
@@ -239,27 +243,33 @@ export function buildDrive(ctx, { eng, E, relS }) {
     prop.position.set(Math.cos(ang.out) * wob, Math.sin(ang.out) * wob, 0);
   }
   function poseGear() {
-    const { sel, sh } = lev, a = -Math.asin(Math.max(-1, Math.min(1, sh * D / 0.028))), phi = Math.asin(sel * 0.016 / 0.03);
-    lever.rotation.z = -0.15 * sh; lever.rotation.x = 0.12 * sel;
-    selG.position.z = sel * 0.016; selG.rotation.z = a; selCr.rotation.y = phi;
+    const { sel, sh } = lev, a = -Math.asin(Math.max(-1, Math.min(1, sh * D / FL))), phi = -Math.asin(sel * ZP / 0.034);
+    SHIFT.pose(-a, 0.21 * sel);                                             // la punta de abajo empuja o tira del cable lo mismo que se mueve el brazo de la caja
+    selG.position.z = sel * ZP; selG.rotation.z = a; selCr.rotation.y = phi;
     const gate = Math.round(sel) + 1;
     for (let k = 0; k < 3; k++) { const off = k === gate && Math.abs(sel - (gate - 1)) < 0.3 ? -sh * D : 0; rods[k].position.x = off; sleeves[k].position.x = HUBS[k] + off; }
-    wire(wSh, BS, tA.set(X.sel - 0.045 * Math.sin(a), YS + 0.045 * Math.cos(a), 0.105 + sel * 0.016));
-    wire(wSe, BQ, tA.set(CRP[0] + 0.03 * Math.sin(phi), YS, CRP[2] + 0.03 * Math.cos(phi)));
+    wire(wSh, BS, tA.set(X.sel + SHL * Math.sin(a), YS - SHL * Math.cos(a), 0.1165 + sel * ZP));
+    wire(wSe, BQ, tA.set(CRP[0] + CRL * Math.sin(phi), BQ.y, CRP[2] + CRL * Math.cos(phi)));
   }
   // embrague: lo que avanza el collarín y cuánto se levanta la prensa (exagerado ×3 para que se vea); devuelve el giro de la horquilla
   function clutchPose(k) {
     const c = clutchLift(k, st.active ? sim.fail : 'ok'), rest = c.gap < DK.gap ? DK.gap - c.gap : 0, a = Math.asin((c.travel + rest) / relS[1]);
     fork.rotation.z = a; rb.position.x = RB0 + c.travel + rest;
     const push = Math.max(0, c.travel - c.gap);
-    dia.scale.x = Math.max(0.08, 1 - push / 0.016);
-    pp.position.x = -0.0032 * c.lift; disc.position.x = -0.0014 * c.lift;
+    dia.scale.x = Math.max(0.05, 1 - push / 0.0075);
+    pp.position.x = -0.0030 * c.lift; disc.position.x = -0.0014 * c.lift;
     return a;
   }
-  // fuera de la vista Transmisión: el motor en marcha arrastra todo en 2.ª, como en un elevador
+  // fuera de la vista Transmisión: con el motor detenido la palanca queda en neutro; en marcha arrastra todo en 2.ª, como en un elevador
+  let kinT = 0;
   function kin(theta, setWheels) {
-    ang.in = theta; ang.out = theta / gearRatio(2); ang.ring = ang.L = ang.R = ang.F = ang.out / FINALR;
+    const d = theta - kinT, o = sim.gear === 'N' ? 0 : d / gearRatio(sim.gear), w = o / FINALR; kinT = theta;
+    ang.in += d; ang.out += o; ang.ring += w; ang.L += w; ang.R += w; ang.F += w;
     poseSpin(); setWheels(-ang.F, -ang.R, -ang.L);
+  }
+  function rest(run) {
+    if (st.active) return;
+    sim.gear = run ? 2 : 'N'; lev.sel = SEL[sim.gear]; lev.sh = SHF[sim.gear]; poseGear();
   }
   const approach = (v, t, d) => (Math.abs(t - v) <= d ? t : v + Math.sign(t - v) * d);
   const biteK = want => { let lo = 0, hi = 1; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (clutchCap(m, sim.fail) > want) lo = m; else hi = m; } return hi; };
@@ -355,12 +365,12 @@ export function buildDrive(ctx, { eng, E, relS }) {
   }
   function setCuts(on) {
     st.cut = on;
-    if (on) { planes.tcase.set(V(0, 0, 1), -ENG[2]); planes.tdiff.set(V(0, -1, 0), RW + 0.004); }   // la caja y el embrague se abren por el lado del conductor; el puente, por arriba
+    if (on) { const c = Math.cos(AXLE.tilt), q = Math.sin(AXLE.tilt); planes.tcase.set(V(0, 0, 1), -ENG[2]); planes.tdiff.set(V(q, -c, 0), AXLE.h0 + WB * q + RW * c); }   // la caja y el embrague se abren por el lado del conductor; el puente, por arriba, a lo largo del piñón
     else { planes.tcase.set(V(0, 1, 0), 1e4); planes.tdiff.set(V(0, 1, 0), 1e4); }
   }
   function setActive(on) {
     st.active = on; st.demo = null; st.grind = 0; sq.phase = 'idle'; st.hold = false; st.held = false; st.stallMsg = '';
-    Object.assign(sim, { on: false, rpm: 0, v: 0, vs: 0, wIn: 0, clutch: 0, throttle: 0, brake: false, stalled: false, gear: on ? 'N' : 2 });
+    Object.assign(sim, { on: false, rpm: 0, v: 0, vs: 0, wIn: 0, clutch: 0, throttle: 0, brake: false, stalled: false, gear: 'N' });
     st.clutchT = 0; st.throttle = 0;
     lev.sel = SEL[sim.gear]; lev.sh = SHF[sim.gear]; poseGear();
     if (extClutch) extClutch(0); else clutchPose(0);
@@ -381,8 +391,9 @@ export function buildDrive(ctx, { eng, E, relS }) {
   setActive(false);
   poseSpin();
   return {
-    planes, bind, paint, setCuts, setActive, tick, kin, clutchPose, gb,
+    planes, bind, paint, setCuts, setActive, tick, kin, rest, clutchPose, gb,
     bindClutch(fn) { extClutch = fn; },
+    spinAxles(r, l) { axles[0].rotation.z = r; axles[1].rotation.z = l; },                     // los palieres giran con su rueda en todas las vistas
     get active() { return st.active; },
     visOmega: () => sim.rpm * RAD * S,
     set(o) {
@@ -399,7 +410,7 @@ export function buildDrive(ctx, { eng, E, relS }) {
     },
     get state() { return { ...st, sim, lev, phase: sq.phase, target: sq.target }; },
     get result() { return st.last ? { ...st.last, stalled: st.last.stalled || !!sim.stalled, stallMsg: st.stallMsg || '', phase: sq.phase, target: sq.target, grind: st.grind, grindMsg: st.grindMsg, auto: st.auto, turn: st.turn, demo: !!st.demo, brake: sim.brake } : null; },
-    groups: { embrague: [clG], caja: [gIn, gC, gOut], selector: [selG, selCr, rods[0], rods[2]], palanca: [lever], cardan: [propG], dif: [ring, pinG] },
+    groups: { embrague: [clG], caja: [gIn, gC, gOut], selector: [selG, selCr, rods[0], rods[2]], palanca: [SHIFT.base], cardan: [propG], dif: [ring, pinG] },
     axle: axG, prop: { g: propG, J2: J2.clone(), J1: J1.clone() },                                                  // la vista Suspensión mueve el puente y apunta el cardán
   };
 }

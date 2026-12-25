@@ -1,47 +1,19 @@
 // Frenos del SK410 en detalle: pedal, servofreno, bomba tándem, depósito remoto, cañerías con junta de 5 vías,
 // válvula DSP, discos con caliper flotante, tambores con zapatas autoajustables y freno de mano por cable.
-// Cotas de discos, tambores, pastillas, balatas y pistón del caliper: manual. Posición del servo, la bomba,
-// la junta de 5 vías y la válvula DSP: aproximada (ver la ficha de cada pieza).
+// Cotas de discos, tambores, pastillas, balatas y pistón del caliper: manual. Forma y lugar del servofreno, la bomba, el caliper
+// y las cañerías: láminas 77 a 83 del catálogo del furgón y las hojas 16-8, 18-2 y 18-49 del manual, a escala (aprox.).
 import * as THREE from 'three';
-import { WB, RW } from './geom.js';
+import { WB, RW, STRUT, PCD, STUD0 } from './geom.js';
 import { BK, solve, wearState, handbrake, FORCE_NORMAL } from './brakesim.js';
+import { railAt, flank, across, fold, loft, smooth, plate as sheet } from './frame3d.js';
+import { fillet } from './shift3d.js';
+import { PED, SERVO, brakeArm, slabOn, hull } from './pedals3d.js';
 
-const TH_CAL = 2.70;          // ángulo del caliper (rad, desde adelante): atrás y un poco arriba del eje
-const FZ = 0.578;             // plano del disco delantero (|z|)
-const RZ = 0.562;             // plano medio del tambor trasero (|z|)
+const TH_CAL = 0.30;          // ángulo del caliper (rad, desde adelante): delante del eje y un poco sobre su centro (hojas 16-8 y 18-14 del manual)
+const FZ = 0.597;             // plano del disco delantero (|z|): casi al medio de la rueda (corte del manual, hoja 16-2)
+const RZ = 0.603;             // plano medio del tambor trasero (|z|): el plato queda a 574 mm del centro, donde termina el puente
 const GAP_PAD = 0.0015, GAP_SHOE = 0.0045;   // holguras exageradas para que se vea el movimiento
 const HOT = new THREE.Color('#e8402f'), HOTE = new THREE.Color('#ff3b1f'), GLOW = new THREE.Color('#ff6a1a');
-
-// Pedal colgante como en las fotos: brazo de platina (ancho en el sentido de la marcha, delgado visto de frente) que baja
-// pegado a la columna y abajo se abre hacia afuera; pisadera de goma con cubrepedal de aluminio de 5 botones, inclinada
-// hacia el pie. `side`: hacia qué lado queda la pisadera respecto del brazo (+1 derecha: freno; −1 izquierda: embrague).
-// Coordenadas desde el eje del pedal.
-export const PAD = { c: [-0.068, -0.338], tilt: -0.44, off: 0.034 };      // centro e inclinación de la pisadera (rad) y corrimiento lateral
-export function hangingPedal(ctx, part, parent, { ex = null, side = 1 } = {}) {
-  const { rbox, tube, cylX, add } = ctx;
-  const A = (geo, kind, o = {}) => add(part, geo, kind, { parent, ex, ...o });
-  // placa de esquinas redondeadas: ancho en z, alto en y, espesor en x (centrada)
-  const plate = (th, h, w, r) => { const sh = new THREE.Shape(), x = w / 2, y = h / 2;
-    sh.moveTo(-x + r, -y); sh.lineTo(x - r, -y); sh.absarc(x - r, -y + r, r, -Math.PI / 2, 0, false); sh.lineTo(x, y - r); sh.absarc(x - r, y - r, r, 0, Math.PI / 2, false);
-    sh.lineTo(-x + r, y); sh.absarc(-x + r, y - r, r, Math.PI / 2, Math.PI, false); sh.lineTo(-x, -y + r); sh.absarc(-x + r, -y + r, r, Math.PI, Math.PI * 1.5, false);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false, curveSegments: 6 }); g.translate(0, 0, -th / 2); g.rotateY(Math.PI / 2); return g; };
-  const t = PAD.tilt, up = [Math.sin(-t), Math.cos(-t)], fr = [Math.cos(-t), -Math.sin(-t)];   // en el plano de la pisadera y hacia adelante
-  const [cx, cy] = PAD.c, zc = side * PAD.off, SQ = 0.25;
-  const at = (u, k = 0, z = zc) => [cx + up[0] * u + fr[0] * k, cy + up[1] * u + fr[1] * k, z];
-  // platina de 26 × 6,5 mm: un tubo aplastado de lado (las cotas en z van divididas por el aplastamiento)
-  const zq = z => z / SQ, e = at(0.02, 0.014, side * 0.012);
-  const arm = A(tube([[0, 0.014, 0], [0.006, -0.085, 0], [0.004, -0.185, 0], [-0.012, -0.25, zq(side * 0.002)], [e[0] + 0.012, e[1] + 0.03, zq(side * 0.007)], [e[0], e[1], zq(e[2])]], 0.013, false, 72), 'steel');
-  arm.scale.set(1, 1, SQ);
-  A(rbox(0.005, 0.046, 0.04, 0.002), 'steel', { p: at(0.012, 0.0105, side * 0.02), r: [0, 0, t] });      // placa soldada tras la pisadera
-  A(plate(0.012, 0.074, 0.056, 0.009), 'rubber', { p: at(0, 0.002), r: [0, 0, t] });                       // pisadera de goma original
-  A(plate(0.004, 0.086, 0.068, 0.012), 'brushed', { p: at(0, -0.0055), r: [0, 0, t] });                    // cubrepedal de aluminio
-  for (const [u, w] of [[0.02, -0.017], [0.02, 0.017], [-0.002, 0], [-0.024, -0.017], [-0.024, 0.017]]) {  // botones antideslizantes
-    A(cylX(0.0058, 0.0016, 16), 'steel', { p: at(u, -0.0082, zc + w), r: [0, 0, t] });
-    A(cylX(0.0036, 0.0012, 12), 'brushed', { p: at(u, -0.0094, zc + w), r: [0, 0, t] });
-  }
-  A(rbox(0.0008, 0.005, 0.03, 0.0004), 'steel', { p: at(0.036, -0.0078), r: [0, 0, t] });                 // relieve de la marca (sin logo)
-  return arm;
-}
 
 export function buildBrakes(ctx, { ELv, E }) {
   const { V, rbox, cylX, cylY, cylZ, tube, helix, add, group } = ctx;
@@ -66,124 +38,163 @@ export function buildBrakes(ctx, { ELv, E }) {
   }
   const alongX = g => g.rotateY(Math.PI / 2);            // eje z → x
   const latheX = (pts, seg = 40) => new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), seg).rotateZ(-Math.PI / 2);  // eje y → x
+  const turned = (pts, seg = 24) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);      // torneado en torno al eje y
   const helixX = (r, len, turns, wire) => helix(r, len, turns, wire).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0);   // empieza en x = 0
   const slab = (m, a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b); m.position.z = lo; m.scale.z = Math.max(1e-4, hi - lo); };
 
   const R = { press: [], rotors: [], disc: [], drum: [], pads: [], cal: [], shoes: [], wc: [], mcP: null, leaks: {}, bubbles: [], boxes: {} };
 
-  // ════════ PEDAL (colgante, a la derecha de la columna; fotos) ════════
-  // Al pisarlo empuja la varilla del servofreno (horquilla) y se separa del interruptor de la luz de freno, que cierra el circuito.
-  const PZ = -0.235;
-  const PX = 0.505, PIV = V(PX, 0.915, PZ);   // las pisaderas quedan cerca de la pared delantera, a la altura de la caja de la calefacción (fotos)
-  A('pedal_freno', rbox(0.07, 0.11, 0.004, 0.002), 'steel', { p: [PX + 0.005, 0.90, PZ - 0.024], ex: [0.3, 0.25, 0] });
-  A('pedal_freno', rbox(0.07, 0.11, 0.004, 0.002), 'steel', { p: [PX + 0.005, 0.90, PZ + 0.024], ex: [0.3, 0.25, 0] });
-  A('pedal_freno', rbox(0.08, 0.006, 0.052, 0.002), 'steel', { p: [PX + 0.01, 0.957, PZ], ex: [0.3, 0.25, 0] });
-  A('pedal_freno', cylZ(0.008, 0.06, 12), 'machined', { p: PIV.toArray(), ex: [0.3, 0.25, 0] });
-  const pedal = group('pedal_freno', root, PIV.toArray(), [0.3, 0.25, 0]);
-  hangingPedal(ctx, 'pedal_freno', pedal, { side: 1 });
-  A('pedal_freno', rbox(0.012, 0.016, 0.03, 0.003), 'steel', { parent: pedal, p: [-0.006, -0.075, 0] });          // horquilla
-  A('pedal_freno', helix(0.006, 0.06, 7, 0.0012), 'steel', { p: [PX + 0.005, 0.885, PZ + 0.015], r: [0, 0, 0.5], ex: [0.3, 0.25, 0] });  // resorte de retorno
-  // interruptor de luz de freno (sensor 7), detrás del brazo: en reposo el brazo le mantiene hundido el vástago
-  const sw = group('s_freno', root, [PX - 0.037, 0.868, PZ], [0.3, 0.25, 0]);
-  A('s_freno', rbox(0.03, 0.022, 0.024, 0.005), 'dark', { parent: sw, ex: null });
-  A('s_freno', cylX(0.009, 0.006, 6), 'steel', { parent: sw, p: [0.017, 0, 0], ex: null });
-  A('s_freno', rbox(0.004, 0.034, 0.03, 0.002), 'steel', { parent: sw, p: [0.013, 0.012, 0], ex: null });             // soporte en el puente de los pedales
-  A('s_freno', rbox(0.05, 0.004, 0.03, 0.002), 'steel', { parent: sw, p: [0.036, 0.03, 0], ex: null });
-  const swPin = dyn(A('s_freno', cylX(0.0035, 0.016, 8), 'chrome', { parent: sw, p: [0.022, 0, 0], ex: null }));
-  for (const dz of [-0.007, 0.007]) A('s_freno', rbox(0.012, 0.003, 0.005, 0.001), 'brass', { parent: sw, p: [-0.02, 0, dz], ex: null });   // terminales
+  // ════════ PEDAL (colgante; gira en el soporte común, pedals3d.js) ════════
+  // Al pisarlo, su ojo de arriba empuja la varilla del servofreno (horquilla) hacia atrás y el brazo se separa del interruptor de la luz de freno.
+  const PEX = [0.3, 0.25, 0], pedal = group('pedal_freno', root, [...PED.p, PED.zb], PEX);
+  brakeArm(ctx, pedal);
+  // interruptor de luz de freno (sensor 7), en su escuadra del soporte, detrás del brazo: en reposo el brazo le mantiene hundido el vástago
+  const sw = group('s_freno', root, [PED.p[0] + PED.stop[0], PED.p[1] + PED.stop[1], PED.zb + 0.004], PEX); sw.rotation.z = Math.atan2(PED.ax[1], PED.ax[0]);   // x local: hacia atrás y arriba, como el servofreno
+  const S = (geo, kind, x, o = {}) => A('s_freno', geo, kind, { parent: sw, ex: null, ...o, p: [x, o.y || 0, o.z || 0] });
+  S(cylX(0.0050, 0.0400, 16), 'steel', 0.0215); for (const x of [0.0185, 0.0290]) S(cylX(0.0086, 0.0052, 6), 'chrome', x);        // rosca con sus dos tuercas, una a cada lado de la escuadra
+  S(cylX(0.0118, 0.0120, 20), 'steel', 0.0460); S(rbox(0.0300, 0.0280, 0.0240, 0.005), 'dark', 0.0660); S(rbox(0.0060, 0.0300, 0.0255, 0.002), 'plastic', 0.0790);
+  const swPin = dyn(S(cylX(0.0034, 0.0180, 12), 'chrome', 0.0090));
+  for (const y of [-0.0065, 0.0065]) S(rbox(0.0120, 0.0030, 0.0055, 0.0008), 'brass', 0.0875, { y });   // terminales
 
-  // ════════ SERVOFRENO + BOMBA TÁNDEM (posición aprox.: bajo el tablero, delante del pedal) ════════
-  const yaw = 1.2, pitch = -0.14;
-  const ax = V(Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), -Math.cos(pitch) * Math.sin(yaw)).normalize();
-  const ay = V(0, 1, 0).sub(ax.clone().multiplyScalar(ax.y)).normalize(), az = ax.clone().cross(ay);
-  const CLEV = V(PX - 0.006, 0.84, PZ);
-  const M = CLEV.clone().addScaledVector(ax, 0.10);
-  const mc = group('bomba_freno', root, M.toArray(), [0.35, 0.3, -0.15]);
+  // ════════ SERVOFRENO + BOMBA TÁNDEM (láminas 77 y 78 del catálogo; hojas 18-30, 18-35 y 18-49 del manual) ════════
+  // Va detrás del soporte de los pedales, bajo el tablero, inclinado como él; la bomba sigue hacia atrás y arriba, apuntando al asiento. El pedal
+  // lo empuja por adelante. Marco local: x por el eje, de los pedales a la bomba; y atravesado, hacia arriba y adelante; z hacia la puerta.
+  const ax = V(...PED.ax, 0), ay = V(PED.ax[1], -PED.ax[0], 0), az = ax.clone().cross(ay), M = V(...SERVO), MEX = [0.35, 0.3, -0.15];
+  const mc = group('bomba_freno', root, M.toArray(), MEX);
   mc.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax, ay, az));
-  // servofreno de 6" (un diafragma): dos carcasas engrapadas
-  A('servofreno', latheX([[0.014, -0.002], [0.06, -0.002], [0.080, 0.006], [0.087, 0.024], [0.0905, 0.038], [0.0915, 0.044], [0.0905, 0.050], [0.086, 0.066], [0.074, 0.080], [0.05, 0.087], [0.024, 0.089], [0.012, 0.089]], 48), 'dark', { parent: mc, double: true, cut: 'mc' });
-  A('servofreno', new THREE.TorusGeometry(0.0915, 0.0028, 6, 48).rotateY(Math.PI / 2), 'steel', { parent: mc, p: [0.044, 0, 0], cut: 'mc' });
-  for (const a of [0.785, 2.356, 3.927, 5.498]) A('servofreno', cylX(0.004, 0.022, 8), 'steel', { parent: mc, p: [-0.012, Math.cos(a) * 0.045, Math.sin(a) * 0.045] });
+  const B = (part, geo, kind, p, o = {}) => A(part, geo, kind, { parent: mc, p, ...o });
+  // servofreno de 6" (un diafragma): dos carcasas engrapadas; la de los pedales, honda, con cuatro espárragos, y la de atrás, donde va la bomba
+  B('servofreno', latheX([[0.0290, 0.0060], [0.0330, 0.0010], [0.0500, 0], [0.0560, 0.0030], [0.0660, 0.0100], [0.0740, 0.0190], [0.0785, 0.0270], [0.0800, 0.0330], [0.0820, 0.0350], [0.0820, 0.0400], [0.0795, 0.0420], [0.0780, 0.0540], [0.0720, 0.0690], [0.0600, 0.0790], [0.0440, 0.0830], [0.0130, 0.0830]], 60), 'dark', [0, 0, 0], { double: true, cut: 'mc' });
+  B('servofreno', new THREE.TorusGeometry(0.0822, 0.0026, 8, 60).rotateY(Math.PI / 2), 'dark', [0.0375, 0, 0], { cut: 'mc' });
+  for (let k = 0; k < 10; k++) { const a = (k + 0.5) / 10 * Math.PI * 2; B('servofreno', rbox(0.0075, 0.0044, 0.0120, 0.0014), 'dark', [0.0375, Math.cos(a) * 0.0838, Math.sin(a) * 0.0838], { r: [a, 0, 0] }); }   // grapas del borde
+  for (const a of [1, -1]) for (const b of [1, -1]) B('servofreno', cylX(0.0040, 0.0240, 12), 'machined', [-0.0085, a * 0.03525, b * 0.03525]);   // espárragos al soporte
   const bst = {};
-  bst.diaph = dyn(A('servofreno', cylX(0.084, 0.0025, 40), 'hose2', { parent: mc, p: [0.040, 0, 0] }));
-  bst.hub = dyn(A('servofreno', cylX(0.032, 0.03, 28), 'ceramic', { parent: mc, p: [0.030, 0, 0] }));
-  bst.spring = dyn(A('servofreno', helixX(0.022, 1, 5, 0.0022), 'steel', { parent: mc, p: [0.064, 0, 0] }));
-  bst.prod = dyn(A('servofreno', cylX(0.005, 0.06, 10), 'machined', { parent: mc, p: [0.075, 0, 0] }));   // vástago al pistón primario
-  A('servofreno', cylX(0.016, 0.05, 20), 'plastic', { parent: mc, p: [-0.02, 0, 0] });                        // cuerpo de la válvula
-  for (let k = 0; k < 4; k++) A('servofreno', new THREE.TorusGeometry(0.013 - k * 0.0015, 0.0035, 6, 18).rotateY(Math.PI / 2), 'rubber', { parent: mc, p: [-0.05 - k * 0.008, 0, 0] });  // guardapolvo
-  bst.rod = dyn(A('pedal_freno', cylX(0.0052, 0.10, 10), 'steel', { parent: mc, p: [-0.05, 0, 0] }));        // varilla del pedal
-  A('servofreno', cylX(0.011, 0.016, 14), 'dark', { parent: mc, p: [0.094, 0.052, 0.012] });                  // válvula de retención (vacío)
-  A('servofreno', cylX(0.0042, 0.02, 10), 'steel', { parent: mc, p: [0.110, 0.052, 0.012] });
-  // bomba tándem (cilindro maestro): dos pistones, dos cámaras
-  A('bomba_freno', rbox(0.008, 0.075, 0.036, 0.004), 'alu', { parent: mc, p: [0.094, 0, 0] });
-  A('bomba_freno', alongX(ringGeo(0.021, 0.0106, 0.118, 32)), 'alu', { parent: mc, p: [0.157, 0, 0], double: true, cut: 'mc' });
-  A('bomba_freno', cylX(0.021, 0.006, 32), 'alu', { parent: mc, p: [0.219, 0, 0], cut: 'mc' });
-  const NIP = [0.118, 0.182], OUT = [0.132, 0.196];
-  for (const x of NIP) { A('bomba_freno', cylY(0.0065, 0.022, 12), 'alu', { parent: mc, p: [x, 0.026, 0] }); A('bomba_freno', cylY(0.0095, 0.005, 14), 'rubber', { parent: mc, p: [x, 0.021, 0] }); }
-  for (const x of OUT) { A('bomba_freno', cylY(0.0065, 0.014, 12), 'alu', { parent: mc, p: [x, -0.025, 0] }); A('bomba_freno', cylY(0.0078, 0.009, 6), 'steel', { parent: mc, p: [x, -0.034, 0] }); }
+  bst.diaph = dyn(B('servofreno', latheX([[0.0796, 0], [0.0765, 0.02], [0.0738, 0.35], [0.0715, 0.85], [0.0685, 1]], 52), 'hose2', [0.0375, 0, 0], { double: true }));       // diafragma: orilla fija, el resto sigue al plato (x a escala)
+  bst.plate = dyn(B('servofreno', latheX([[0.0190, 0.0050], [0.0600, 0.0050], [0.0670, 0], [0.0688, 0], [0.0615, 0.0066], [0.0190, 0.0066]], 48), 'steel', [0.0205, 0, 0]));
+  bst.hub = dyn(B('servofreno', latheX([[0.0010, 0], [0.0180, 0], [0.0180, 0.0140], [0.0300, 0.0180], [0.0300, 0.0260], [0.0170, 0.0290], [0.0010, 0.0290]], 32), 'ceramic', [0.0060, 0, 0]));   // cuerpo de la válvula
+  bst.spring = dyn(B('servofreno', helixX(0.0235, 1, 4.2, 0.0019), 'spring', [0.0270, 0, 0]));
+  bst.prod = dyn(B('servofreno', cylX(0.0048, 0.0440, 12), 'machined', [0.0555, 0, 0]));                         // vástago que empuja el pistón primario
+  for (let k = -1; k < 6; k++) B('servofreno', new THREE.TorusGeometry(0.0262 - k * 0.0030, 0.0038, 8, 28).rotateY(Math.PI / 2), 'rubber', [-0.0010 - k * 0.0062, 0, 0]);   // fuelle
+  const rodG = new THREE.Group(); mc.add(rodG); bst.rod = rodG;                                                    // varilla del pedal con su tuerca y su horquilla
+  { const P = (geo, kind, x, o = {}) => A('pedal_freno', geo, kind, { parent: rodG, ...o, p: [x, o.y || 0, o.z || 0] }), eye = -PED.rod;
+    P(cylX(0.0048, 0.0720, 14), 'machined', -0.0500); P(cylX(0.0088, 0.0060, 6), 'chrome', -0.0735);
+    P(cylX(0.0095, 0.0120, 18), 'steel', -0.0820); for (const z of [-0.0065, 0.0065]) P(rbox(0.0330, 0.0190, 0.0030, 0.0014), 'steel', eye + 0.0075, { z }); P(rbox(0.0050, 0.0190, 0.0160, 0.001), 'steel', eye + 0.0225);
+    P(cylZ(0.0049, 0.0210, 16), 'chrome', eye); P(cylZ(0.0078, 0.0022, 18), 'chrome', eye, { z: 0.0098 }); P(cylY(0.0011, 0.0200, 8), 'bar', eye, { z: -0.0098 }); }   // pasador con su chaveta
+  // válvula de retención del vacío, por el lado del copiloto: codo en la carcasa de atrás
+  const VX = [0.0790, 0.0400, -0.0450];
+  B('servofreno', cylX(0.0125, 0.0050, 20), 'rubber', [VX[0], VX[1], VX[2]]); B('servofreno', cylX(0.0098, 0.0150, 18), 'dark', [VX[0] + 0.0080, VX[1], VX[2]]);
+  B('servofreno', cylY(0.0048, 0.0260, 14), 'dark', [VX[0] + 0.0105, VX[1] + 0.0160, VX[2]]);
+  // bomba tándem: cuerpo de fundición con dos pistones y dos cámaras; todas las bocas miran hacia arriba (lámina 77)
+  { const c = (y, z, r, n = 20) => Array.from({ length: n }, (_, k) => [y + r * Math.cos(k / n * 2 * Math.PI), z + r * Math.sin(k / n * 2 * Math.PI)]);
+    const ears = [[0.0060, -0.0500], [0.0100, -0.0440], [0.0180, -0.0180], [0.0205, 0], [0.0180, 0.0180], [0.0100, 0.0440], [0.0060, 0.0500], [-0.0060, 0.0500], [-0.0100, 0.0440], [-0.0180, 0.0180], [-0.0205, 0], [-0.0180, -0.0180], [-0.0100, -0.0440], [-0.0060, -0.0500]];
+    B('bomba_freno', slabOn(fillet(ears, 0.004), [c(0, 0.0395, 0.0046), c(0, -0.0395, 0.0046), c(0, 0, 0.0111, 28)], 0.0085, [0.0835, 0, 0], [0, 1, 0], [0, 0, 1]), 'iron', [0, 0, 0]); }
+  for (const z of [-0.0395, 0.0395]) { B('servofreno', cylX(0.0040, 0.0240, 12), 'machined', [0.0930, 0, z]); B('bomba_freno', cylX(0.0085, 0.0062, 6), 'chrome', [0.0955, 0, z]); B('bomba_freno', cylX(0.0105, 0.0014, 18), 'bar', [0.0922, 0, z]); }
+  B('bomba_freno', alongX(ringGeo(0.0158, 0.0111, 0.1300, 36)), 'iron', [0.1560, 0, 0], { double: true, cut: 'mc' });
+  B('bomba_freno', latheX([[0.0158, 0], [0.0158, 0.0030], [0.0128, 0.0060], [0.0010, 0.0060]], 32), 'iron', [0.2190, 0, 0], { double: true, cut: 'mc' });
+  for (const x of [0.1025, 0.2060]) B('bomba_freno', alongX(ringGeo(0.0176, 0.0150, 0.0080, 32)), 'iron', [x, 0, 0], { double: true, cut: 'mc' });     // refuerzos del cuerpo
+  const NIP = [0.1170, 0.1850], OUT = [0.1600, 0.2130];
+  for (const [k, x] of NIP.entries()) {                                                                             // entradas del depósito: boca, codo de plástico y la orquilla con su perno que lo sujeta
+    B('bomba_freno', cylY(0.0125, 0.0160, 24), 'iron', [x, 0.0190, 0]); B('bomba_freno', cylY(0.0088, 0.0140, 20), 'plastic', [x, 0.0325, 0]); B('bomba_freno', new THREE.SphereGeometry(0.0088, 18, 10), 'plastic', [x, 0.0395, 0]);
+    B('bomba_freno', cylZ(0.0044, 0.0280, 14), 'plastic', [x, 0.0355, 0.0170]); B('bomba_freno', cylZ(0.0056, 0.0030, 14), 'plastic', [x, 0.0355, 0.0300]);
+    const d = k ? 1 : -1; B('bomba_freno', rbox(0.0300, 0.0020, 0.0190, 0.001), 'steel', [x + d * 0.0060, 0.0278, -0.0020]); B('bomba_freno', cylY(0.0062, 0.0180, 16), 'iron', [x + d * 0.0165, 0.0180, 0]); B('bomba_freno', cylY(0.0062, 0.0050, 6), 'chrome', [x + d * 0.0165, 0.0310, 0]); }
+  for (const x of OUT) { B('bomba_freno', cylY(0.0082, 0.0200, 22), 'iron', [x, 0.0215, 0]); B('canerias', cylY(0.0060, 0.0120, 6), 'brass', [x, 0.0370, 0]); }   // salidas, con la tuerca de cada cañería
   const mp = {};
-  mp.p1 = dyn(A('bomba_freno', cylX(0.0104, 0.026, 20), 'machined', { parent: mc, p: [0.112, 0, 0] }));
-  mp.s1 = dyn(A('bomba_freno', helixX(0.0075, 1, 5, 0.0012), 'steel', { parent: mc, p: [0.137, 0, 0] }));
-  mp.p2 = dyn(A('bomba_freno', cylX(0.0104, 0.022, 20), 'machined', { parent: mc, p: [0.160, 0, 0] }));
-  mp.s2 = dyn(A('bomba_freno', helixX(0.0075, 1, 5, 0.0012), 'steel', { parent: mc, p: [0.19, 0, 0] }));
-  mp.f1 = dyn(A('bomba_freno', alongX(new THREE.CylinderGeometry(0.0101, 0.0101, 1, 18).rotateX(Math.PI / 2)), 'fluid', { parent: mc, press: 'f', op: 0.85 }));
-  mp.f2 = dyn(A('bomba_freno', alongX(new THREE.CylinderGeometry(0.0101, 0.0101, 1, 18).rotateX(Math.PI / 2)), 'fluid', { parent: mc, press: 'rm', op: 0.85 }));
-  for (const m of [mp.f1, mp.f2]) m.geometry.translate(0.5, 0, 0);     // desde x hacia +x, largo = escala
+  mp.p1 = dyn(B('bomba_freno', latheX([[0.0010, 0], [0.0070, 0], [0.0070, 0.0060], [0.0108, 0.0060], [0.0108, 0.0150], [0.0070, 0.0170], [0.0070, 0.0330], [0.0108, 0.0350], [0.0108, 0.0440], [0.0010, 0.0440]], 28), 'machined', [0.0750, 0, 0]));
+  mp.p2 = dyn(B('bomba_freno', latheX([[0.0010, 0], [0.0108, 0], [0.0108, 0.0085], [0.0070, 0.0105], [0.0070, 0.0215], [0.0108, 0.0235], [0.0108, 0.0315], [0.0010, 0.0315]], 28), 'machined', [0.1615, 0, 0]));
+  for (const [g, x] of [[mp.p1, 0.0380], [mp.p2, 0.0045], [mp.p2, 0.0275]]) dyn(A('bomba_freno', new THREE.TorusGeometry(0.0100, 0.0013, 6, 26).rotateY(Math.PI / 2), 'rubber', { parent: g, p: [x, 0, 0] }));   // copas de goma
+  dyn(A('bomba_freno', cylX(0.0024, 0.0335, 12), 'machined', { parent: mp.p1, p: [0.0607, 0, 0] })); dyn(A('bomba_freno', cylX(0.0024, 0.0170, 12), 'machined', { parent: mp.p2, p: [0.0400, 0, 0] }));   // topes: si un circuito se vacía, el pistón avanza hasta apoyar
+  mp.s1 = dyn(B('bomba_freno', helixX(0.0080, 1, 6, 0.0011), 'spring', [0.1190, 0, 0]));
+  mp.s2 = dyn(B('bomba_freno', helixX(0.0080, 1, 4, 0.0011), 'spring', [0.1930, 0, 0]));
+  mp.f1 = dyn(B('bomba_freno', new THREE.CylinderGeometry(0.0109, 0.0109, 1, 22).rotateZ(-Math.PI / 2).translate(0.5, 0, 0), 'fluid', [0, 0, 0], { press: 'f', op: 0.85 }));
+  mp.f2 = dyn(B('bomba_freno', new THREE.CylinderGeometry(0.0109, 0.0109, 1, 22).rotateZ(-Math.PI / 2).translate(0.5, 0, 0), 'fluid', [0, 0, 0], { press: 'rm', op: 0.85 }));   // desde x hacia +x, largo = escala
   mc.updateMatrixWorld(true);
   const MCW = (x, y, z) => mc.localToWorld(V(x, y, z));
 
-  // ════════ DEPÓSITO REMOTO (extremo izquierdo del tablero, junto al pilar; foto) ════════
-  const res = group('deposito_freno', root, [0.425, 0.985, -0.582], [0.3, 0.4, -0.25]);
-  res.rotation.x = -0.85;
-  A('deposito_freno', rbox(0.07, 0.075, 0.05, 0.012), 'resv', { parent: res, op: 0.45, double: true });
-  const fluidRes = dyn(A('deposito_freno', rbox(0.064, 1, 0.044, 0.0005), 'fluid', { parent: res, op: 0.8 }));
-  for (const y of [-0.021, 0.019]) for (const x of [-0.0352, 0.0352]) A('deposito_freno', rbox(0.0012, 0.0018, 0.03, 0.0005), 'dark', { parent: res, p: [x, y, 0] });   // MIN y MAX
-  A('deposito_freno', cylY(0.019, 0.012, 24), 'resv', { parent: res, p: [0, 0.043, 0], op: 0.7 });
-  A('deposito_freno', cylY(0.0245, 0.013, 30), 'dark', { parent: res, p: [0, 0.054, 0] });          // tapa NABCO (foto)
-  for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; A('deposito_freno', rbox(0.003, 0.011, 0.003, 0.001), 'dark', { parent: res, p: [Math.cos(a) * 0.0248, 0.054, Math.sin(a) * 0.0248] }); }
-  for (const x of [-0.016, 0.016]) A('deposito_freno', cylY(0.005, 0.016, 10), 'resv', { parent: res, p: [x, -0.045, 0] });
+  // ════════ DEPÓSITO REMOTO (punta izquierda del tablero, detrás de la ventana de su costado; foto y lámina 81) ════════
+  // frasco cilíndrico en su abrazadera, con el cuello inclinado hacia la puerta: se llena con la puerta abierta
+  const DEX = [0.3, 0.4, -0.25], res = group('deposito_freno', root, [0.4460, 1.0300, -0.5480], DEX), RT = 0.72;
+  const RS = (geo, kind, p, o = {}) => A('deposito_freno', geo, kind, { parent: res, p, ...o });
+  RS(new THREE.LatheGeometry([[0.0010, -0.0440], [0.0270, -0.0440], [0.0310, -0.0400], [0.0310, 0.0300], [0.0290, 0.0350], [0.0180, 0.0385], [0.0010, 0.0385]].map(([r, y]) => new THREE.Vector2(r, y)), 40), 'resv', [0, 0, 0], { op: 0.45, double: true });
+  const fluidRes = dyn(RS(cylY(0.0292, 1, 36), 'fluid', [0, 0, 0], { op: 0.8 }));
+  for (const y of [-0.0210, 0.0190]) RS(new THREE.TorusGeometry(0.0311, 0.0007, 6, 40).rotateX(Math.PI / 2), 'dark', [0, y, 0]);                                   // MIN y MAX
+  { const nk = new THREE.Group(); nk.position.set(0, 0.0300, -0.0060); nk.rotation.x = -RT; res.add(nk); const N = (geo, kind, y, o = {}) => A('deposito_freno', geo, kind, { parent: nk, ...o, p: [0, y, 0] });
+    N(cylY(0.0175, 0.0320, 28), 'resv', 0.0140, { op: 0.7 }); N(cylY(0.0232, 0.0130, 34), 'dark', 0.0360); N(cylY(0.0212, 0.0030, 34), 'dark', 0.0440);            // cuello y tapa
+    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; A('deposito_freno', rbox(0.0026, 0.0115, 0.0026, 0.0008), 'dark', { parent: nk, p: [Math.cos(a) * 0.0233, 0.0360, Math.sin(a) * 0.0233] }); }
+    N(cylX(0.0062, 0.0200, 14).rotateY(0.4), 'plastic', 0.0480); }                                                    // conector del sensor de nivel, en la tapa
+  RS(new THREE.CylinderGeometry(0.0322, 0.0322, 0.0150, 40, 1, true), 'steel', [0, 0.0040, 0], { double: true }); RS(rbox(0.0220, 0.0150, 0.0030, 0.001), 'steel', [0.0400, 0.0040, 0.0060]); RS(cylX(0.0026, 0.0140, 10).rotateY(Math.PI / 2), 'chrome', [0.0440, 0.0040, 0.0060]);   // abrazadera
+  for (const x of [-0.0130, 0.0130]) RS(cylY(0.0046, 0.0160, 14), 'resv', [x, -0.0510, 0]);
   res.updateMatrixWorld(true);
-  for (const [k, x] of [[0, -0.016], [1, 0.016]]) {
-    const a = res.localToWorld(V(x, -0.052, 0)), b = MCW(NIP[k], 0.04, 0);
-    A('deposito_freno', tube([a, a.clone().add(V(0.01, -0.05, 0.02)), a.clone().lerp(b, 0.55).add(V(0.02, 0.01, 0.05)), b.clone().add(V(0, 0.03, 0)), b], 0.0048, false, 40), 'hose', { ex: [0.3, 0.35, -0.2] });
+  // mangueras a las dos bocas de la bomba: la primaria mide 240 mm (lámina 78) y va a la primera cámara
+  for (const [k, x] of [[0, 0.0130], [1, -0.0130]]) {
+    const a = res.localToWorld(V(x, -0.0520, 0)), b = MCW(NIP[k], 0.0355, 0.0250), q = MCW(NIP[k], 0.0355, 0.0560);
+    A('deposito_freno', tube([a, a.clone().add(V(0.002, -0.022, 0.002)), ...(k ? [V(0.4080, 0.9400, -0.5360), V(0.3680, 0.9680, -0.5020)] : [V(0.4560, 0.9160, -0.5440), V(0.4380, 0.8980, -0.5320), V(0.4130, 0.9130, -0.5080), V(0.4030, 0.9440, -0.4840)]), q, b], 0.0056, false, 60), 'hose', { ex: [0.3, 0.35, -0.2] });
+    for (const c of [a.clone().add(V(0, -0.006, 0)), MCW(NIP[k], 0.0355, 0.0270)]) { const m = A('deposito_freno', new THREE.TorusGeometry(0.0062, 0.0011, 6, 22), 'steel', { p: c.toArray(), ex: [0.3, 0.35, -0.2] }); if (c.y > a.y - 0.007 && c.z < -0.52) m.rotation.x = Math.PI / 2; }
   }
 
-  // ════════ CAÑERÍAS: bomba → junta de 5 vías → ruedas ════════
+  // ════════ CAÑERÍAS: bomba → junta de 5 vías → ruedas (láminas 81 y 82 del catálogo; planta 18-49 del manual) ════════
+  // lo que cuelga del puente, y los tubos flexibles y cables con una punta fija y la otra que sigue a la rueda («w»: cuánto la sigue cada anillo)
+  R.axle = []; R.flex = [];
+  const flex = (m, s, w) => { dyn(m); const { path, tubularSegments: n } = m.geometry.parameters; R.flex.push({ m, s, w: Array.from({ length: n + 1 }, (_, k) => w(path.getPointAt(k / n), k / n, path)) }); return m; };
+  const ease = t => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
   const LN = (pts, press, kind = 'copper', r = 0.0042, o = {}) => A('canerias', tube(pts.map(p => (Array.isArray(p) ? V(...p) : p)), r, false, Math.max(24, pts.length * 16)), kind, { press, ex: [0, -0.08, 0], noAnchor: true, ...o });
-  const J5 = V(0.50, 0.42, -0.40);
-  A('canerias', rbox(0.045, 0.03, 0.035, 0.006), 'alu', { p: J5.toArray(), ex: [0, -0.08, 0] });
-  for (const [dx, dz] of [[0.022, 0.01], [-0.022, 0.01], [0, 0.018], [0.012, -0.018], [-0.012, -0.018]]) A('canerias', cylY(0.006, 0.012, 6), 'steel', { p: [J5.x + dx, J5.y + 0.02, J5.z + dz], ex: [0, -0.08, 0] });
-  const o1 = MCW(OUT[0], -0.04, 0), o2 = MCW(OUT[1], -0.04, 0);
-  LN([o1, o1.clone().add(V(0, -0.06, 0)), [0.53, 0.55, -0.40], [J5.x + 0.022, J5.y + 0.03, J5.z + 0.01]], 'f');
-  LN([o2, o2.clone().add(V(0, -0.05, 0)), [0.56, 0.52, -0.43], [J5.x + 0.012, J5.y + 0.03, J5.z - 0.018]], 'rm');
-  const FB = s => V(-0.06, 0.50, s * 0.44);   // soporte del flexible, junto a la torre del amortiguador
-  LN([[J5.x - 0.022, J5.y + 0.01, J5.z + 0.01], [0.40, 0.42, -0.42], [0.28, 0.43, -0.45], [0.06, 0.46, -0.45], FB(-1)], 'f');
-  LN([[J5.x, J5.y - 0.01, J5.z + 0.018], [0.42, 0.425, -0.30], [0.36, 0.425, 0.20], [0.12, 0.44, 0.42], FB(1)], 'f');
-  // trasero: por el larguero izquierdo hasta la válvula DSP
-  const DSP = V(-1.50, 0.50, -0.24);
-  LN([[J5.x - 0.012, J5.y - 0.01, J5.z - 0.018], [0.40, 0.395, -0.37], [0.0, 0.395, -0.36], [-0.9, 0.395, -0.36], [-1.2, 0.40, -0.36], [-1.36, 0.46, -0.33], DSP.clone().add(V(0.03, 0, -0.01))], 'rm');
-  for (const s of [1, -1]) A('canerias', rbox(0.02, 0.012, 0.03, 0.003), 'steel', { p: FB(s).toArray(), ex: [0, -0.08, 0], noAnchor: true });
+  const CEX = [0, -0.08, 0], N5 = (geo, kind, p, o = {}) => A('canerias', geo, kind, { p, ex: CEX, noAnchor: true, ...o }), pipe = 0.0033;
+  const grom = (x, y, s) => { const r = railAt(x); for (const z of [r.zi - 0.002, r.zo + 0.002]) N5(cylZ(0.0078, 0.006, 16), 'rubber', [x, y, s * z]); };
+  // de la bomba suben, pasan sobre el servofreno, cruzan por la lata de adelante hasta el centro, bajan por el piso y siguen bajo el travesaño delantero
+  // hasta la junta, apernada bajo el piso, un poco a la derecha del centro
+  const J5 = V(0.327, 0.4240, 0.108);
+  A('canerias', rbox(0.0500, 0.0200, 0.0260, 0.004), 'brass', { p: J5.toArray(), ex: CEX }); N5(cylY(0.0100, 0.0040, 18), 'steel', [J5.x + 0.001, J5.y + 0.0120, J5.z]); N5(cylY(0.0046, 0.0360, 12), 'chrome', [J5.x + 0.001, J5.y + 0.0040, J5.z]); N5(cylY(0.0080, 0.0056, 6), 'chrome', [J5.x + 0.001, J5.y - 0.0132, J5.z]);
+  for (const [dx, dz, q] of [[0.0290, 0.0065, 0], [0.0290, -0.0065, 0], [-0.0290, 0.0060, 0], [0.0060, -0.0170, 1], [-0.0120, 0.0170, 1]]) N5(q ? cylZ(0.0056, 0.0110, 6) : cylX(0.0056, 0.0110, 6), 'steel', [J5.x + dx, J5.y, J5.z + dz]);
+  const topF = [MCW(OUT[0], 0.0400, 0), MCW(0.1590, 0.0660, 0), MCW(0.1480, 0.0900, -0.001), MCW(0.1200, 0.1005, -0.003), MCW(0.0600, 0.1015, -0.006), MCW(0.0120, 0.1010, -0.012), MCW(-0.0300, 0.0970, -0.024)];
+  const topR = [MCW(OUT[1], 0.0400, 0), MCW(0.2115, 0.0580, -0.001), MCW(0.1980, 0.0800, -0.006), MCW(0.1700, 0.0905, -0.0115), MCW(0.1200, 0.0915, -0.0125), MCW(0.0600, 0.0925, -0.0155), MCW(0.0120, 0.0920, -0.0215), MCW(-0.0300, 0.0880, -0.0335)];
+  LN([...topF, [0.6040, 0.9040, -0.3620], [0.6190, 0.8740, -0.3540], [0.6300, 0.8560, -0.3320], [0.6325, 0.8490, -0.3000], [0.6325, 0.8440, -0.2200], [0.6325, 0.8330, -0.1200], [0.6310, 0.8000, -0.0560], [0.6290, 0.7300, -0.0360], [0.6240, 0.6200, -0.0345], [0.6090, 0.5100, -0.0345], [0.6000, 0.4600, -0.0345], [0.5980, 0.4180, -0.0335], [0.5850, 0.3965, -0.0280], [0.5450, 0.3920, -0.0090], [0.4700, 0.3915, 0.0310], [0.4120, 0.3940, 0.0700], [0.3780, 0.4080, 0.1010], [J5.x + 0.0330, J5.y, J5.z + 0.0065]], 'f', 'copper', pipe);
+  LN([...topR, [0.5990, 0.8940, -0.3560], [0.6165, 0.8640, -0.3480], [0.6290, 0.8460, -0.3250], [0.6325, 0.8400, -0.2950], [0.6325, 0.8350, -0.2200], [0.6325, 0.8240, -0.1240], [0.6310, 0.7940, -0.0650], [0.6290, 0.7300, -0.0455], [0.6240, 0.6200, -0.0440], [0.6090, 0.5100, -0.0440], [0.6000, 0.4600, -0.0440], [0.5980, 0.4180, -0.0430], [0.5850, 0.3965, -0.0375], [0.5450, 0.3920, -0.0185], [0.4700, 0.3915, 0.0215], [0.4060, 0.3940, 0.0630], [0.3740, 0.4080, 0.0890], [J5.x + 0.0330, J5.y, J5.z - 0.0065]], 'rm', 'copper', pipe);
+  for (const [x, y, z] of [[0.6370, 0.8390, -0.1800], [0.6330, 0.7000, -0.0405]]) N5(rbox(0.0040, z < -0.1 ? 0.0300 : 0.0140, z < -0.1 ? 0.0140 : 0.0300, 0.001), 'steel', [x, y, z]);                            // grapas a la lata
+  for (const z of [-0.0440, -0.0345]) N5(cylY(0.0062, 0.0100, 16), 'rubber', [0.6000, 0.4550, z]);
+  const FB = s => V(0.056, 0.4470, s * 0.392);  // soporte del flexible, dentro de la torre: el tubo llega por arriba y el flexible sale hacia abajo
+  const riser = s => [[0.0795, 0.4300, s * 0.3925], [0.0762, 0.4480, s * 0.3925], [0.0735, 0.4630, s * 0.3922], [0.0660, 0.4715, s * 0.3920], [0.0585, 0.4695, s * 0.3920], [0.0560, 0.4605, s * 0.3920]];
+  LN([[J5.x + 0.0060, J5.y, J5.z - 0.0210], [0.3330, 0.4240, 0.0600], [0.3330, 0.4240, -0.0100], [0.3230, 0.4240, -0.0560], [0.2500, 0.4240, -0.1360], [0.1500, 0.4240, -0.2470], [0.1080, 0.4240, -0.2980], [0.1010, 0.4250, -0.3300], [0.0990, 0.4255, -0.3760], [0.0895, 0.4240, -0.3900], ...riser(-1)], 'f', 'copper', pipe);
+  LN([[J5.x - 0.0120, J5.y, J5.z + 0.0210], [0.3090, 0.4240, 0.1420], [0.2800, 0.4240, 0.1470], [0.1900, 0.4240, 0.1530], [0.1350, 0.4240, 0.1850], [0.1000, 0.4240, 0.2300], [0.0950, 0.4240, 0.3000], [0.0942, 0.4255, 0.3760], [0.0885, 0.4240, 0.3900], ...riser(1)], 'f', 'copper', pipe);
+  grom(0.1010, 0.4255, -1); grom(0.0948, 0.4245, 1);
+  // la de atrás cruza bajo el piso hacia la derecha y corre por dentro del larguero derecho hasta la válvula
+  const DSP = V(-1.515, 0.512, 0.3800), RL = (x, dy = 0.0405) => { const r = railAt(x); return V(x, r.yb + dy, r.zi - 0.0062); };
+  LN([[J5.x - 0.0330, J5.y, J5.z + 0.0060], [0.2700, 0.4205, 0.1200], [0.2050, 0.4170, 0.1430], [0.1530, 0.4145, 0.1850], [0.1200, 0.4120, 0.2100], [0.0980, 0.4115, 0.2450], [0.0740, 0.4050, 0.2720], [0.0350, 0.3900, 0.2800], [0.0100, 0.3800, 0.2860], [-0.0300, 0.3780, 0.2900], [-0.0680, 0.3820, 0.2945], ...[-0.10, -0.18, -0.25, -0.31, -0.37, -0.44, -0.52, -0.66, -0.80, -0.94, -1.03].map(x => RL(x)), [-1.0500, 0.4170, 0.4030], [-1.0660, 0.4220, 0.3885], [-1.0975, 0.4290, 0.3860], [-1.1300, 0.4350, 0.3885], [-1.1500, 0.4400, 0.4010], RL(-1.1750, 0.0440), RL(-1.2500, 0.0350), RL(-1.3300, 0.0335), RL(-1.4100, 0.0320), [-1.4500, 0.4800, 0.3860], [-1.5400, 0.4830, 0.3860], [-1.5800, 0.4890, 0.3850], [-1.5890, 0.5030, 0.3820], [-1.5770, 0.5120, DSP.z], [-1.5580, 0.5120, DSP.z]], 'rm', 'copper', pipe);
+  for (const x of [-0.25, -0.62, -0.98, -1.24]) { const q = RL(x); N5(rbox(0.0120, 0.0140, 0.0030, 0.001), 'steel', [q.x, q.y, q.z - 0.0045]); }                                        // grapas al larguero
+  for (const s of [1, -1]) {                                 // escuadra soldada a la torre, con el terminal del flexible trabado por su anillo y la tuerca del tubo
+    const f = FB(s); N5(rbox(0.0260, 0.0026, 0.0590, 0.001), 'steel', [f.x, f.y, s * 0.3855]); N5(rbox(0.0260, 0.0240, 0.0026, 0.001), 'steel', [f.x, f.y + 0.0110, s * 0.3572]);
+    N5(cylY(0.0084, 0.0060, 6), 'steel', [f.x, f.y - 0.0044, f.z]); N5(cylY(0.0068, 0.0240, 18), 'machined', [f.x, f.y - 0.0194, f.z]); N5(cylY(0.0098, 0.0014, 20), 'machined', [f.x, f.y + 0.0021, f.z]);
+    N5(cylY(0.0062, 0.0080, 16), 'steel', [f.x, f.y + 0.0060, f.z]); N5(cylY(0.0060, 0.0090, 6), 'steel', [f.x, f.y + 0.0130, f.z]);
+  }
 
-  // ════════ VÁLVULA DSP (sensible a la desaceleración; posición aprox.) ════════
+  // ════════ VÁLVULA DSP (sensible a la desaceleración): atrás, por dentro del larguero derecho (láminas 81 y 82) ════════
   const dspG = group('valvula_dsp', root, DSP.toArray(), [0, -0.12, 0]);
   dspG.rotation.z = 0.17;                                   // inclinada: la bola sube la rampa al frenar fuerte
-  A('valvula_dsp', rbox(0.065, 0.04, 0.04, 0.008), 'alu', { parent: dspG, double: true, cut: 'dsp' });
-  A('valvula_dsp', cylX(0.013, 0.05, 16), 'alu', { parent: dspG, p: [0, 0, 0], double: true, cut: 'dsp' });
-  const ball = dyn(A('valvula_dsp', new THREE.SphereGeometry(0.0095, 16, 12), 'chrome', { parent: dspG, p: [-0.012, 0, 0] }));
-  A('valvula_dsp', rbox(0.02, 0.03, 0.05, 0.004), 'steel', { parent: dspG, p: [0, 0.03, 0] });          // soporte
-  A('valvula_dsp', cylY(0.003, 0.012, 8), 'steel', { parent: dspG, p: [0.02, 0.024, 0.01] });             // purgador
+  const DG = (geo, kind, p, o = {}) => A('valvula_dsp', geo, kind, { parent: dspG, p, ...o });
+  DG(alongX(ringGeo(0.0215, 0.0125, 0.0560, 36)), 'iron', [0, 0, 0], { double: true, cut: 'dsp' });
+  DG(latheX([[0.0215, 0], [0.0215, 0.0040], [0.0170, 0.0080], [0.0080, 0.0100], [0.0080, 0.0170], [0.0010, 0.0170]], 32), 'iron', [0.0280, 0, 0], { double: true, cut: 'dsp' });
+  DG(latheX([[0.0125, 0], [0.0200, 0], [0.0200, 0.0100], [0.0080, 0.0130], [0.0080, 0.0190], [0.0010, 0.0190]], 6).scale(-1, 1, 1), 'steel', [-0.0270, 0, 0], { double: true, cut: 'dsp' });
+  const ball = dyn(DG(new THREE.SphereGeometry(0.0105, 20, 14), 'chrome', [-0.0130, -0.0019, 0]));
+  DG(cylY(0.0062, 0.0100, 14), 'iron', [0.0120, 0.0240, 0]); DG(cylY(0.0032, 0.0180, 10), 'steel', [0.0120, 0.0340, 0]); DG(cylY(0.0050, 0.0080, 12), 'rubber', [0.0120, 0.0430, 0]);     // purgador con su goma
+  { const r = railAt(DSP.x), z = r.zi - DSP.z; DG(rbox(0.0620, 0.0400, 0.0030, 0.001), 'steel', [0, 0, z - 0.0020]); for (const x of [-0.0200, 0.0200]) { DG(rbox(0.0110, 0.0300, Math.max(0.004, z - 0.0230), 0.002), 'iron', [x, 0, 0.0200 + (z - 0.0230) / 2]); DG(cylZ(0.0072, 0.0050, 6), 'chrome', [x, 0.0135, z - 0.0060]); } }   // patas al larguero
   dspG.updateMatrixWorld(true);
-  const dOut = dspG.localToWorld(V(-0.035, -0.005, 0));
-  // flexible al puente y tubos hasta cada cilindro de rueda
-  const TEE = V(-WB + 0.05, 0.335, -0.17);
-  A('canerias', tube([dOut, dOut.clone().add(V(-0.05, -0.04, 0.02)), V(-1.70, 0.40, -0.18), TEE.clone().add(V(0, 0.02, 0))], 0.0055, false, 40), 'hose', { press: 'r', ex: [0, -0.08, 0], noAnchor: true });
-  A('canerias', rbox(0.03, 0.02, 0.03, 0.004), 'steel', { p: TEE.toArray(), ex: [0, -0.08, 0], noAnchor: true });
-  const wcIn = s => V(-WB - 0.004, RW + 0.094, s * (RZ - 0.04));
-  LN([TEE, [-WB + 0.01, 0.33, -0.38], [-WB, RW + 0.06, -0.49], wcIn(-1)], 'r');
-  LN([TEE, [-WB + 0.06, 0.38, -0.10], [-WB + 0.02, 0.405, 0.0], [-WB + 0.01, 0.37, 0.14], [-WB + 0.005, 0.33, 0.38], [-WB, RW + 0.06, 0.49], wcIn(1)], 'r');
+  // de la válvula sale un tubo corto al flexible, que salta al puente. No hay una T: un tubo sigue de ahí al cilindro derecho, y de ése sale otro que
+  // vuelve por detrás del eje hasta el izquierdo (láminas 81 y 83 del catálogo; hoja 18-50 del manual)
+  const FB2 = V(-1.7810, 0.5490, 0.3750), TEE = V(-1.8420, 0.3310, 0.2330), UD = V(-0.42, -0.80, -0.42).normalize();                 // TEE: unión del flexible con el tubo, sobre el eje
+  LN([dspG.localToWorld(V(0.0440, 0, 0)), [-1.4540, 0.5250, 0.3780], [-1.4460, 0.5480, 0.3700], [-1.4640, 0.5740, 0.3660], [-1.5100, 0.5840, 0.3680], [-1.6400, 0.5850, 0.3760], [-1.7200, 0.5820, 0.3800], [-1.7660, 0.5720, 0.3780], [-1.7810, 0.5570, 0.3750]], 'r', 'copper', pipe);
+  { const r = railAt(FB2.x); N5(rbox(0.0260, 0.0030, r.zi - FB2.z + 0.0140, 0.001), 'steel', [FB2.x, FB2.y - 0.0050, (r.zi + FB2.z - 0.0140) / 2]); N5(cylY(0.0062, 0.0120, 6), 'steel', [FB2.x, FB2.y, FB2.z]); }
+  N5(cylY(0.0068, 0.0220, 18), 'machined', [FB2.x, FB2.y - 0.0180, FB2.z]);
+  flex(A('canerias', tube([FB2.clone().add(V(0, -0.0060, 0)), [-1.7820, 0.5200, 0.3700], [-1.7880, 0.4700, 0.3420], [-1.7980, 0.4150, 0.3000], [-1.8160, 0.3730, 0.2590], TEE.clone().addScaledVector(UD, -0.0180), TEE], 0.0052, false, 44), 'hose', { press: 'r', ex: CEX, noAnchor: true }), 0, (p, t) => ease(t));
+  { const UQ = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), UD.clone().negate()), U = (geo, kind, d) => { const m = N5(geo, kind, TEE.clone().addScaledVector(UD, d).toArray()); m.quaternion.copy(UQ); return m; };
+    R.axle.push(U(cylY(0.0068, 0.0200, 18), 'machined', -0.0150), U(cylY(0.0084, 0.0060, 6), 'steel', -0.0020), U(cylY(0.0058, 0.0100, 6), 'steel', 0.0100), U(rbox(0.0220, 0.0026, 0.0260, 0.001), 'steel', 0.0030), N5(rbox(0.0180, 0.0170, 0.0026, 0.001), 'steel', [TEE.x + 0.0030, TEE.y - 0.0130, TEE.z - 0.0120])); }
+  const wcIn = (s, q) => V(-WB, RW + 0.083 + q * 0.0070, s * (RZ - 0.046)), RB = -1.8970;                              // RB: por detrás de las abrazaderas del paquete de hojas
+  R.axle.push(LN([TEE.clone().addScaledVector(UD, 0.0120), [-1.8530, 0.3165, 0.2230], [-1.8690, 0.3110, 0.2250], [-1.8865, 0.3040, 0.2390], [RB, 0.3000, 0.2720], [RB, 0.3000, 0.3700], [RB, 0.3000, 0.4400], [RB, 0.3000, 0.4980], [-1.8900, 0.3130, 0.5300], [-1.8660, 0.3400, 0.5440], wcIn(1, -1)], 'r', 'copper', pipe),
+    LN([wcIn(1, 1), [-1.8680, 0.3580, 0.5420], [-1.8930, 0.3320, 0.5230], [RB, 0.3110, 0.4930], [RB, 0.3096, 0.4400], [RB, 0.3096, 0.3700], [RB, 0.3096, 0.2500], [RB, 0.3110, 0.1500], [RB, 0.3125, 0.1150], [RB, 0.3220, 0.0900], [RB, 0.3400, 0.0720], [RB, 0.3530, 0.0450], [RB, 0.3605, 0.0200], [RB, 0.3615, 0.0000], [RB, 0.3605, -0.0200], [RB, 0.3530, -0.0450], [RB, 0.3400, -0.0720], [RB, 0.3210, -0.0900], [RB, 0.3080, -0.1150], [RB, 0.3020, -0.1500], [RB, 0.3000, -0.2000], [RB, 0.3000, -0.4400], [RB, 0.3000, -0.4980], [-1.8900, 0.3130, -0.5300], [-1.8660, 0.3400, -0.5440], wcIn(-1, -1)], 'r', 'copper', pipe));
+  // grapas al puente: una doble a la derecha, donde van los dos tubos juntos, y las demás sencillas (C3 y C1 en la hoja 18-50)
+  for (const [z, y0, y1] of [[0.3900, 0.2930, 0.3170], [0.1900, 0.3050, 0.3190], [-0.2100, 0.2930, 0.3070], [-0.3300, 0.2930, 0.3070]]) R.axle.push(N5(rbox(0.0022, y1 - y0, 0.0120, 0.0008), 'steel', [RB - 0.0043, (y0 + y1) / 2, z]), N5(rbox(0.0360, 0.0022, 0.0120, 0.0008), 'steel', [RB + 0.0132, y0, z]));
 
   // ════════ FRENOS DELANTEROS: disco macizo + caliper flotante de un pistón ════════
-  const padGeo = sector(0.066, 0.104, -0.42, 0.42, 14);
+  // El caliper abraza el disco por delante: el cilindro con su pistón queda por dentro y los dedos, por fuera. Se desliza en dos pasadores con
+  // fuelle de goma, uno arriba y otro abajo, sobre un soporte apernado a la mangueta (láminas 79 y 80; hojas 16-8, 18-14 y 18-21 del manual).
+  const padGeo = sector(0.066, 0.104, -0.42, 0.42, 14), latheZ = (pts, seg = 44) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), seg).rotateX(Math.PI / 2);
   for (const s of [1, -1]) {
     const na = s > 0;                              // del lado derecho no se anclan etiquetas (se usan las del conductor)
     const C = V(0, RW, s * FZ), ex = [0, 0, s * 0.42];
@@ -192,52 +203,85 @@ export function buildBrakes(ctx, { ELv, E }) {
     A('frenos_del', ringGeo(BK.discR - 0.004, BK.discR - 0.0055, 0.0108, 56), 'machined', { parent: rot, noAnchor: na });   // canto maquinado
     A('frenos_del', cylZ(0.064, 0.024, 40), 'iron', { parent: rot, p: [0, 0, s * 0.017], noAnchor: na });
     A('frenos_del', cylZ(0.036, 0.022, 24), 'steel', { parent: rot, p: [0, 0, s * 0.036], noAnchor: na });
-    for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.4; A('frenos_del', cylZ(0.0055, 0.026, 8), 'chrome', { parent: rot, p: [Math.cos(a) * 0.05, Math.sin(a) * 0.05, s * 0.04], noAnchor: na }); }
-    // caliper (marco local: x radial, z axial)
+    for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + STUD0; A('frenos_del', cylZ(0.0060, 0.0340, 14), 'machined', { parent: rot, p: [Math.cos(a) * PCD, Math.sin(a) * PCD, s * 0.0545], noAnchor: na }); }   // espárragos M12
+    A('frenos_del', cylZ(0.0770, 0.0055, 48), 'steel', { parent: rot, p: [0, 0, s * 0.04025], noAnchor: na });                             // brida de la maza, de Ø154: contra ella se aprieta la llanta
+    // caliper (marco local: x radial, y hacia arriba por la orilla del disco, z axial: + hacia afuera)
     const cal = group('frenos_del', root, C.toArray(), ex); cal.rotation.z = TH_CAL;
-    A('frenos_del', rbox(0.035, 0.13, 0.012, 0.004), 'iron', { parent: cal, p: [0.072, 0, -s * 0.050], noAnchor: na });     // soporte (a la mangueta)
-    for (const y of [-0.052, 0.052]) A('frenos_del', cylZ(0.0055, 0.085, 10), 'machined', { parent: cal, p: [0.114, y, -s * 0.02], noAnchor: na });   // pasadores
     const hous = new THREE.Group(); cal.add(hous);
-    A('frenos_del', rbox(0.058, 0.075, 0.012, 0.004), 'iron', { parent: hous, p: [0.099, 0, s * 0.028], cut: 'xray', noAnchor: na });     // dedos exteriores
-    A('frenos_del', rbox(0.022, 0.07, 0.106, 0.005), 'iron', { parent: hous, p: [0.122, 0, -s * 0.019], cut: 'xray', noAnchor: na });    // puente sobre el disco
-    A('frenos_del', ringGeo(0.036, 0.0257, 0.046, 32), 'iron', { parent: hous, p: [BK.rEff, 0, -s * 0.047], cut: 'xray', noAnchor: na }); // cuerpo del pistón
-    A('frenos_del', cylZ(0.036, 0.007, 32), 'iron', { parent: hous, p: [BK.rEff, 0, -s * 0.0735], cut: 'xray', noAnchor: na });
-    A('frenos_del', new THREE.TorusGeometry(0.0262, 0.0017, 6, 28), 'rubber', { parent: hous, p: [BK.rEff, 0, -s * 0.034], noAnchor: na });                // sello (retrae el pistón)
-    A('frenos_del', cylX(0.0042, 0.016, 8), 'steel', { parent: hous, p: [0.124, 0.014, -s * 0.062], noAnchor: na });                                        // purgador
-    A('frenos_del', cylX(0.0055, 0.006, 8), 'rubber', { parent: hous, p: [0.134, 0.014, -s * 0.062], noAnchor: na });
-    A('frenos_del', cylZ(0.008, 0.012, 6), 'steel', { parent: hous, p: [BK.rEff, -0.018, -s * 0.082], noAnchor: na });                                       // entrada del flexible
+    const F = (geo, kind, p, o = {}) => A('frenos_del', geo, kind, { parent: cal, noAnchor: na, ...o, p: p ? [p[0], p[1], s * p[2]] : undefined });
+    const H = (geo, kind, p, o = {}) => F(geo, kind, p, { parent: hous, cut: 'xray', double: true, ...o });
+    const ear = (c, z0, z1, holes) => flank(hull(c), s * z0, s * z1, holes);
+    // soporte: un brazo arriba y otro abajo, apernados a la mangueta; pasan sobre la orilla del disco, guían las pastillas y reciben los pasadores
+    for (const q of [1, -1]) {
+      F(ear([[0.0660, q * 0.0490, 0.0118], [0.1120, q * 0.0600, 0.0118]], -0.0220, -0.0095), 'iron');
+      F(rbox(0.0235, 0.0225, 0.0440, 0.004), 'iron', [0.1118, q * 0.0600, 0]);
+      F(ear([[0.0890, q * 0.0550, 0.0085], [0.1120, q * 0.0600, 0.0118]], 0.0095, 0.0220), 'iron');
+      F(cylZ(0.0116, 0.0140, 24), 'iron', [0.1120, q * 0.0600, 0.0280]); F(new THREE.SphereGeometry(0.0116, 22, 12), 'iron', [0.1120, q * 0.0600, 0.0345], { s: [1, 1, 0.45] });
+      F(cylZ(0.0128, 0.0018, 22), 'bar', [0.0660, q * 0.0490, -0.0440]); F(cylZ(0.0096, 0.0070, 6), 'chrome', [0.0660, q * 0.0490, -0.0483]);                          // pernos a la mangueta
+      F(cylZ(0.0062, 0.0560, 14), 'machined', [0.1120, q * 0.0600, -0.0180]);                                                                              // pasador
+      for (const z of [-0.0245, -0.0285, -0.0325]) F(new THREE.TorusGeometry(0.0082, 0.0024, 8, 24), 'rubber', [0.1120, q * 0.0600, z]);                       // su fuelle
+    }
+    // cuerpo: dedos por fuera, puente con su ventana sobre el disco, y por dentro el cilindro con las dos orejas de los pasadores
+    H(flank(fillet([[0.1250, -0.0385], [0.1250, 0.0385], [0.0900, 0.0385], [0.0670, 0.0310], [0.0630, 0.0170], [0.0860, 0.0115], [0.0905, 0], [0.0860, -0.0115], [0.0630, -0.0170], [0.0670, -0.0310], [0.0900, -0.0385]], [0.006, 0.006, 0.010, 0.006, 0.005, 0.006, 0.004, 0.006, 0.005, 0.006, 0.010]), s * 0.0225, s * 0.0360), 'iron');
+    for (const [a0, a1, z0, z1] of [[-0.335, 0.335, 0.0355, 0.0090], [-0.335, 0.335, -0.0150, -0.0460], [-0.335, -0.105, 0.0090, -0.0150], [0.105, 0.335, 0.0090, -0.0150]]) slab(H(sector(0.1118, 0.1258, a0, a1, 18), 'iron'), s * z0, s * z1);
+    H(ear([[BK.rEff, 0, 0.0300], [0.1120, 0.0600, 0.0110], [0.1120, -0.0600, 0.0110]], -0.0460, -0.0360, [Array.from({ length: 32 }, (_, k) => [BK.rEff + 0.0262 * Math.cos(k / 16 * Math.PI), 0.0262 * Math.sin(k / 16 * Math.PI)])]), 'iron');
+    for (const q of [1, -1]) H(cylZ(0.0088, 0.0070, 6), 'chrome', [0.1120, q * 0.0600, -0.0495]);
+    H(latheZ([[0.0257, -0.0240], [0.0335, -0.0240], [0.0345, -0.0255], [0.0345, -0.0620], [0.0320, -0.0700], [0.0250, -0.0755], [0.0140, -0.0775], [0.0010, -0.0780], [0.0010, -0.0705], [0.0257, -0.0700], [0.0257, -0.0240]]).scale(1, 1, s), 'iron', [BK.rEff, 0, 0]);
+    H(new THREE.TorusGeometry(0.0262, 0.0017, 6, 28), 'rubber', [BK.rEff, 0, -0.034], { cut: undefined }); H(new THREE.TorusGeometry(0.0282, 0.0022, 8, 32), 'rubber', [BK.rEff, 0, -0.0238], { cut: undefined });   // sello, que retrae el pistón, y guardapolvo
+    { const a = 0.75, P = (r, l, o, k, n = 12) => H(cylX(r, l, n), k, [0.1010 + Math.cos(a) * o, 0.0260 + Math.sin(a) * o, -0.0560], { r: [0, 0, a], cut: undefined }); P(0.0075, 0.0140, 0.0040, 'iron', 18); P(0.0056, 0.0060, 0.0140, 'steel', 6); P(0.0036, 0.0120, 0.0210, 'steel'); P(0.0050, 0.0080, 0.0270, 'rubber', 16); }   // purgador, arriba
+    const IN = [0.0880, 0.0130, -0.0825];                                                                   // entrada del flexible: ojo con su perno hueco, en lo alto del cilindro
+    H(cylZ(0.0100, 0.0080, 20), 'steel', IN, { cut: undefined }); H(cylZ(0.0088, 0.0064, 6), 'chrome', [IN[0], IN[1], IN[2] - 0.0075], { cut: undefined }); H(cylX(0.0048, 0.0220, 14), 'steel', [IN[0] + 0.0060, IN[1] + 0.0140, IN[2]], { r: [0, 0, 1.17], cut: undefined });
     const fluid = dyn(A('frenos_del', cylZ(0.0254, 1, 28).translate(0, 0, 0.5), 'fluid', { parent: hous, press: 'f', op: 0.9, noAnchor: na }));
     const piston = dyn(A('frenos_del', cylZ(0.0255, 0.03, 32).translate(0, 0, -s * 0.015), 'machined', { parent: cal, noAnchor: na }));
-    piston.position.x = BK.rEff;
+    piston.position.x = fluid.position.x = BK.rEff;
+    // protector contra el polvo: chapa por dentro del disco, abierta donde va el caliper
+    slab(F(sector(0.0465, 0.1165, 0.70, Math.PI * 2 - 0.70, 40), 'bar', null, { double: true }), -s * 0.0232, -s * 0.0220); slab(F(sector(0.1153, 0.1165, 0.70, Math.PI * 2 - 0.70, 40), 'bar', null, { double: true }), -s * 0.0232, -s * 0.0100);
     // pastillas: respaldo de acero + material de fricción (forman parte de "pastillas")
     const pads = { side: s };
     for (const k of ['inB', 'inL', 'outB', 'outL']) {
       const lin = k.endsWith('L');
       pads[k] = dyn(A('pastillas', padGeo.clone(), lin ? 'pad' : 'steel', { parent: cal, noAnchor: na, ex: null }));
     }
+    for (const k of ['inS', 'outS']) pads[k] = dyn(A('pastillas', sector(0.0680, 0.1022, -0.385, 0.385, 14), 'machined', { parent: cal, noAnchor: na, ex: null }));      // lainas entre cada pastilla y lo que la empuja
+    for (const q of [1, -1]) { const w = q * 0.4325, at = r => [r * Math.cos(w), r * Math.sin(w)], cl = (l, h, d, r, z) => A('pastillas', rbox(l, h, d, 0.0003), 'machined', { parent: cal, p: [...at(r), s * z], r: [0, 0, w], noAnchor: na, ex: null });
+      cl(0.0380, 0.0008, 0.0135, 0.0865, 0.0150); cl(0.0380, 0.0008, 0.0135, 0.0865, -0.0150); cl(0.0045, 0.0008, 0.0430, 0.1100, 0); }                                  // placas donde resbalan sus puntas
     R.cal.push({ s, cal, hous, piston, fluid, pads, disc, rot });
     cal.updateMatrixWorld(true);
-    const inlet = cal.localToWorld(V(BK.rEff, -0.018, -s * 0.09));
-    A('canerias', tube([FB(s), FB(s).add(V(0.0, -0.06, -s * 0.02)), inlet.clone().add(V(0.02, 0.06, -s * 0.03)), inlet], 0.0055, false, 36), 'hose', { press: 'f', ex: [0, 0, s * 0.3], noAnchor: true });
+    const inlet = cal.localToWorld(V(IN[0] + 0.0102, IN[1] + 0.0240, s * IN[2])), up = V(Math.cos(TH_CAL + 1.17), Math.sin(TH_CAL + 1.17), 0);
+    // el flexible baja al soporte del puntal, pasa por detrás del tubo, lo rodea por fuera y de ahí sube y cae sobre el caliper; dos anillos de goma lo separan
+    // del tubo (hojas 16-8 y 18-22). Del soporte en adelante se mueve con la rueda. P: punto en el eje del puntal [adelante, a lo largo, hacia afuera]
+    const SA = V(STRUT.S[0], STRUT.S[1], s * STRUT.S[2]), SQ = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(STRUT.T[0], STRUT.T[1], s * STRUT.T[2]).sub(SA).normalize());
+    const P = (x, t, o) => V(x, t, s * o).applyQuaternion(SQ).add(SA), hang = P(-0.0260, 0.0840, -0.0520), top = FB(s);
+    flex(A('canerias', tube([top, V(top.x, top.y - 0.030, top.z), [0.0530, 0.3920, s * 0.3930], [0.0340, 0.3580, s * 0.3880], [0.0020, 0.3405, s * 0.3880], [-0.0270, 0.3400, s * 0.3980], P(-0.0260, 0.0825, -0.0720), hang, P(-0.0270, 0.0840, -0.0340), P(-0.0375, 0.0840, -0.0060), P(-0.0345, 0.0838, 0.0170), P(-0.0150, 0.0825, 0.0365), P(0.0130, 0.0825, 0.0370), P(0.0360, 0.0850, 0.0230), P(0.0560, 0.0970, 0.0150), P(0.0760, 0.1055, 0.0170), inlet.clone().addScaledVector(up, 0.0400), inlet.clone().addScaledVector(up, 0.0200), inlet], 0.0052, false, 130), 'hose', { press: 'f', ex: [0, 0, s * 0.3], noAnchor: true }), s,
+      (p, t, path) => { path.th ??= Array.from({ length: 200 }, (_, k) => k / 200).reduce((a, k) => (path.getPointAt(k).distanceTo(hang) < path.getPointAt(a).distanceTo(hang) ? k : a), 0); return ease(t / path.th); });
+    // lo rígido del flexible: terminal con su garganta y el anillo E en el soporte, anillos de goma y casquillo prensado del lado del caliper
+    { const FX = R.flex[R.flex.length - 1].m.geometry.parameters.path, tau = c => { let b = 0, d = 9; for (let k = 0; k <= 600; k++) { const q = FX.getPointAt(k / 600).distanceTo(c); if (q < d) { d = q; b = k / 600; } } return b; };
+      const RI = (geo, kind, c, dir) => { const m = dyn(A('canerias', geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir.clone().normalize())).translate(c.x, c.y, c.z), kind, { ex: [0, 0, s * 0.3], noAnchor: true })); R.flex.push({ m, s, w: [1] }); };
+      const zs = V(0, 0, s).applyQuaternion(SQ);
+      RI(turned([[0.0010, -0.0180], [0.0064, -0.0180], [0.0070, -0.0170], [0.0070, -0.0034], [0.0051, -0.0034], [0.0051, 0.0024], [0.0070, 0.0024], [0.0070, 0.0170], [0.0064, 0.0180], [0.0010, 0.0180]], 20), 'machined', hang, zs);
+      const e = sheet([[-0.0085, -0.0130], [0.0085, -0.0130], [0.0085, -0.0056], [-0.0010, -0.0056], [-0.0010, 0.0056], [0.0085, 0.0056], [0.0085, 0.0130], [-0.0085, 0.0130]], -0.0007, 0.0007); e.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(0, 0, s))).translate(-0.0290, 0.0840, -s * 0.0541).applyQuaternion(SQ).translate(SA.x, SA.y, SA.z); RI(e, 'steel', V(0, 0, 0), V(0, 1, 0));
+      for (const c of [P(-0.0375, 0.0840, -0.0060), P(0.0360, 0.0850, 0.0230)]) { const u = tau(c); RI(turned([[0.0050, -0.0095], [0.0128, -0.0095], [0.0150, -0.0070], [0.0150, 0.0070], [0.0128, 0.0095], [0.0050, 0.0095]], 28), 'rubber', FX.getPointAt(u), FX.getTangentAt(u)); }
+      const c0 = inlet.clone().addScaledVector(up, 0.0060), c1 = inlet.clone().addScaledVector(up, 0.0290); RI(cylY(0.0063, 0.0230, 18), 'machined', c0.clone().add(c1).multiplyScalar(0.5), up); }
     // corte: el cuerpo del caliper se vuelve transparente (el caliper está abierto por los lados y se ve mejor así)
   }
 
   // ════════ FRENOS TRASEROS: tambor con zapatas primaria y secundaria ════════
-  const drumProfile = [[0.110, -0.027], [0.123, -0.027], [0.1245, -0.012], [0.123, 0.0], [0.1245, 0.012], [0.122, 0.022], [0.116, 0.029], [0.062, 0.029], [0.058, 0.036], [0.03, 0.036], [0.03, 0.023], [0.104, 0.023], [0.110, 0.017], [0.110, -0.027]];
+  const drumProfile = [[0.110, -0.027], [0.123, -0.027], [0.1245, -0.012], [0.123, 0.0], [0.1245, 0.012], [0.122, 0.022], [0.116, 0.029], [0.0735, 0.029], [0.0695, 0.036], [0.03, 0.036], [0.03, 0.023], [0.104, 0.023], [0.110, 0.017], [0.110, -0.027]];
   const shoeA = 1.15;                                         // media abertura de cada zapata
   const linGeo = (L) => sector(0.1005, 0.1005 + L, -shoeA + 0.07, shoeA - 0.07, 16);
   for (const s of [1, -1]) {
     const na = s > 0;
     const C = V(-WB, RW, s * RZ), ex = [-0.28, 0, s * 0.42];
     const plate = group('frenos_tras', root, C.toArray(), ex);
-    A('frenos_tras', cylZ(0.128, 0.004, 48), 'dark', { parent: plate, p: [0, 0, -s * 0.029], noAnchor: na });
+    A('frenos_tras', ringGeo(0.128, 0.0335, 0.004, 48), 'dark', { parent: plate, p: [0, 0, -s * 0.029], noAnchor: na });
     A('frenos_tras', new THREE.TorusGeometry(0.127, 0.004, 6, 48), 'steel', { parent: plate, p: [0, 0, -s * 0.027], noAnchor: na });
-    A('frenos_tras', rbox(0.03, 0.02, 0.022, 0.004), 'iron', { parent: plate, p: [0, -0.088, -s * 0.012], noAnchor: na });   // anclaje
+    A('frenos_tras', rbox(0.03, 0.02, 0.022, 0.004), 'iron', { parent: plate, p: [0, -0.080, -s * 0.012], noAnchor: na });   // anclaje
     // tambor (gira); el corte le saca la cara exterior
     const rot = group('frenos_tras', root, C.toArray(), ex); R.rotors.push(rot);
     const dg = new THREE.LatheGeometry(drumProfile.map(([r, a]) => new THREE.Vector2(r, a)), 56).rotateX(Math.PI / 2); dg.scale(1, 1, s);
     const drum = dyn(A('frenos_tras', dg, 'iron', { parent: rot, double: true, cut: 'drum' + s, noAnchor: na })); R.drum.push(drum);
-    for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.4; A('frenos_tras', cylZ(0.0055, 0.024, 8), 'chrome', { parent: rot, p: [Math.cos(a) * 0.05, Math.sin(a) * 0.05, s * 0.046], cut: 'drum' + s, noAnchor: na }); }
+    // por la cara asoman los espárragos del palier (axle3d.js); entre ellos, los dos agujeros con hilo donde entran los pernos de 8 mm que lo sacan (hoja 18-23)
+    for (let k = 0; k < 2; k++) { const a = STUD0 + Math.PI / 4 + k * Math.PI; A('frenos_tras', cylZ(0.0040, 0.0006, 16), 'dark', { parent: rot, p: [Math.cos(a) * PCD, Math.sin(a) * PCD, s * 0.0362], cut: 'drum' + s, noAnchor: na }); }
     cutOn['drum' + s] = [V(0, 0, -s), RZ + 0.017];
     // zapatas (se abren contra el tambor; el autoajuste las deja más afuera a medida que se gasta la balata)
     const shoes = [];
@@ -247,54 +291,112 @@ export function buildBrakes(ctx, { ELv, E }) {
       const table = A('zapatas', sector(0.0985, 0.1005, c - shoeA, c + shoeA, 16), 'bar', { parent: g, noAnchor: na }); slab(table, -s * 0.022, s * 0.008);
       const lining = dyn(A('zapatas', linGeo(0.005), 'pad', { parent: g, noAnchor: na })); lining.rotation.z = c; slab(lining, -s * 0.021, s * 0.007);
       shoes.push({ g, dir: V(Math.cos(c), Math.sin(c), 0), lining });
+      // seguro que la sujeta al plato: un pasador que la atraviesa, con cabeza en T, y su resorte de pletina (lámina 83)
+      const hx = Math.cos(c) * 0.0870, hy = -0.0100, hz = L => L.map(([a, y]) => [s * a, hy + y]);
+      A('zapatas', cylZ(0.0017, 0.0330, 10), 'steel', { parent: g, p: [hx, hy, -s * 0.0120], noAnchor: na }); A('zapatas', cylY(0.0017, 0.0088, 8), 'steel', { parent: g, p: [hx, hy, s * 0.0042], noAnchor: na });
+      A('zapatas', across(fold(hz([[-0.0030, 0.0105], [-0.0046, 0.0090], [-0.0046, -0.0090], [-0.0030, -0.0112], [0.0008, -0.0118], [0.0024, -0.0090], [0.0024, 0.0080], [0.0014, 0.0096]]), s * 0.0007), hx + 0.0042, hx - 0.0042), 'spring', { parent: g, double: true, noAnchor: na });
     }
     // palanca del freno de mano (sobre la zapata trasera) y puntal con trinquete de autoajuste
-    const hbl = new THREE.Group(); hbl.position.set(-0.07, 0.07, -s * 0.013); shoes[1].g.add(hbl);
-    A('freno_mano', rbox(0.012, 0.14, 0.003, 0.002), 'steel', { parent: hbl, p: [0, -0.07, 0], noAnchor: true });
+    const hbl = new THREE.Group(); hbl.position.set(-0.0610, 0.0600, -s * 0.013); shoes[1].g.add(hbl);
+    A('freno_mano', flank(hull([[0, 0, 0.0085], [-0.0090, -0.1130, 0.0062]]), -0.0015, 0.0015), 'steel', { parent: hbl, noAnchor: true });
+    A('zapatas', cylZ(0.0040, 0.0125, 16), 'machined', { parent: hbl, p: [0, 0, s * 0.0040], noAnchor: na }); A('zapatas', ringGeo(0.0072, 0.0041, 0.0010, 18), 'steel', { parent: hbl, p: [0, 0, s * 0.0089], noAnchor: na });     // su eje, con el seguro en E
     A('zapatas', rbox(0.13, 0.008, 0.003, 0.002), 'steel', { parent: plate, p: [0, 0.058, -s * 0.016], noAnchor: na });
-    A('zapatas', sector(0.004, 0.022, -0.6, 0.6, 8), 'steel', { parent: plate, p: [0.038, 0.050, -s * 0.019], s: [1, 1, 0.003], noAnchor: na });
-    A('zapatas', helixX(0.0045, 0.075, 10, 0.0012), 'steel', { parent: plate, p: [-0.0375, 0.074, -s * 0.012], noAnchor: na });     // resorte superior
-    A('zapatas', helixX(0.0045, 0.07, 9, 0.0012), 'steel', { parent: plate, p: [-0.035, -0.073, -s * 0.012], noAnchor: na });     // resorte inferior
-    // cilindro de rueda (arriba): cuerpo cortable, dos pistones y el líquido entre ellos
-    const wcY = 0.094;
-    A('frenos_tras', alongX(ringGeo(0.0135, 0.0089, 0.052, 24)), 'iron', { parent: plate, p: [0, wcY, -s * 0.006], double: true, cut: 'wc' + s, noAnchor: na });
-    A('frenos_tras', cylY(0.0032, 0.016, 8), 'steel', { parent: plate, p: [0.008, wcY + 0.018, -s * 0.006], noAnchor: na });   // purgador
-    A('frenos_tras', cylZ(0.006, 0.02, 6), 'steel', { parent: plate, p: [-0.004, wcY, -s * 0.026], noAnchor: na });            // entrada
-    const wp = [-1, 1].map(d => dyn(A('frenos_tras', cylX(0.0087, 0.014, 18), 'machined', { parent: plate, noAnchor: na })));
+    A('zapatas', sector(0.004, 0.022, -0.6, 0.6, 8), 'steel', { parent: plate, p: [0.038, 0.050, s > 0 ? -0.019 : 0.016], s: [1, 1, 0.003], noAnchor: na });
+    A('zapatas', helixX(0.0027, 0.0200, 7, 0.0008), 'spring', { parent: plate, p: [0.0180, 0.0470, -s * 0.0215], r: [0, 0, 0.18], noAnchor: na });
+    for (const P of [[[0.0090, 0.0454], [0.0060, 0.0470], [0.0052, 0.0560]], [[0.0270, 0.0486], [0.0330, 0.0497], [0.0420, 0.0500]]]) A('zapatas', tube(P.map(([x, y], k) => [x, y, -s * [0.0215, 0.0205, 0.0170][k]]), 0.0008, false, 10), 'spring', { parent: plate, noAnchor: na });          // resorte del trinquete
+    A('frenos_tras', cylZ(0.0085, 0.0034, 20), 'rubber', { parent: plate, p: [0.0560, -0.0700, -s * 0.0318], s: [1, 0.62, 1], noAnchor: na });                 // tapón del plato
+    for (const [y, h] of [[0.0618, 0.0660], [-0.0640, -0.0680]]) {                                                       // resortes de retorno: el de arriba, bajo el cilindro; el de abajo, sobre el anclaje
+      A('zapatas', helixX(0.0040, 0.0580, 10, 0.0011), 'spring', { parent: plate, p: [-0.0290, y, -s * 0.0068], noAnchor: na });
+      for (const d of [-1, 1]) A('zapatas', tube([[d * 0.0290, y, -s * 0.0068], [d * 0.0390, y, -s * 0.0068], [d * 0.0450, (y + h) / 2, -s * 0.0060], [d * 0.0470, h, -s * 0.0035]], 0.0011, false, 20), 'spring', { parent: plate, noAnchor: na });
+    }
+    // cilindro de rueda (arriba): cuerpo cortable, dos pistones, sus guardapolvos y el líquido entre ellos; se purga sólo el izquierdo (láminas 81 y 84)
+    const wcY = 0.083, wr = BK.wcBore / 2;
+    A('frenos_tras', alongX(ringGeo(0.0150, wr + 0.0002, 0.0580, 30)), 'iron', { parent: plate, p: [0, wcY, -s * 0.006], double: true, cut: 'wc' + s, noAnchor: na });
+    for (const d of [-1, 1]) A('frenos_tras', latheX([[0.0155, 0], [0.0155, 0.0030], [0.0125, 0.0060], [0.0135, 0.0090], [0.0065, 0.0140]], 26).scale(d, 1, 1), 'rubber', { parent: plate, p: [d * 0.0275, wcY, -s * 0.006], double: true, cut: 'wc' + s, noAnchor: na });
+    // por atrás, dos bocas una sobre otra: en el derecho, la de abajo recibe el tubo del flexible y de la de arriba sale el que va al otro lado; en el izquierdo, arriba va el purgador
+    A('frenos_tras', rbox(0.0170, 0.0310, 0.0130, 0.005), 'iron', { parent: plate, p: [0, wcY, -s * 0.0250], noAnchor: na });
+    for (const q of s > 0 ? [1, -1] : [-1]) A('frenos_tras', cylZ(0.0058, 0.0130, 6), 'steel', { parent: plate, p: [0, wcY + q * 0.0070, -s * 0.0375], noAnchor: na });
+    for (const x of [-0.0200, 0.0200]) A('frenos_tras', cylZ(0.0065, 0.0050, 6), 'chrome', { parent: plate, p: [x, wcY, -s * 0.0335], noAnchor: na });
+    if (s < 0) { A('frenos_tras', cylZ(0.0054, 0.0070, 6), 'steel', { parent: plate, p: [0, wcY + 0.0070, -s * 0.0345], noAnchor: na }); A('frenos_tras', cylZ(0.0034, 0.0160, 10), 'steel', { parent: plate, p: [0, wcY + 0.0070, -s * 0.0440], noAnchor: na }); A('frenos_tras', cylZ(0.0050, 0.0080, 14), 'rubber', { parent: plate, p: [0, wcY + 0.0070, -s * 0.0530], noAnchor: na }); }   // purgador
+    const wp = [-1, 1].map(d => dyn(A('frenos_tras', cylX(wr, 0.014, 22), 'machined', { parent: plate, noAnchor: na })));
     const wl = [-1, 1].map(d => dyn(A('zapatas', cylX(0.0035, 0.024, 8), 'steel', { parent: plate, noAnchor: na })));          // bielitas a las zapatas
-    const wf = dyn(A('frenos_tras', cylX(0.0086, 1, 16), 'fluid', { parent: plate, press: 'r', op: 0.9, noAnchor: na }));
+    const wf = dyn(A('frenos_tras', cylX(wr - 0.0001, 1, 20), 'fluid', { parent: plate, press: 'r', op: 0.9, noAnchor: na }));
     for (const m of [...wp, ...wl, wf]) { m.position.y = wcY; m.position.z = -s * 0.006; }
     cutOn['wc' + s] = [V(0, -1, 0), RW + wcY];
     R.shoes.push({ s, shoes, hbl, wp, wl, wf, wcY, rot, drum, linGeo, plate });
   }
 
-  // ════════ FRENO DE MANO: palanca entre los asientos, cable al ecualizador y a cada tambor ════════
-  const HBP = V(-0.07, 0.80, 0.0);
-  A('freno_mano', rbox(0.06, 0.03, 0.03, 0.006), 'dark', { p: [HBP.x - 0.01, HBP.y - 0.012, HBP.z], ex: [0, 0.25, 0] });
-  A('freno_mano', sector(0.02, 0.045, 2.2, 3.6, 10), 'steel', { p: [HBP.x, HBP.y, HBP.z - 0.012], s: [1, 1, 0.003], ex: [0, 0.25, 0] });   // trinquete
-  const lever = group('freno_mano', root, HBP.toArray(), [0, 0.25, 0]);
-  A('freno_mano', rbox(0.20, 0.022, 0.016, 0.005), 'steel', { parent: lever, p: [-0.1, 0.006, 0] });
-  A('freno_mano', rbox(0.12, 0.032, 0.026, 0.012), 'rubber', { parent: lever, p: [-0.25, 0.008, 0] });
-  A('freno_mano', cylX(0.007, 0.012, 14), 'red', { parent: lever, p: [-0.316, 0.008, 0] });
-  const EQ = V(-1.15, 0.31, -0.16);
-  A('freno_mano', tube([[HBP.x + 0.005, HBP.y - 0.02, 0], [-0.03, 0.70, 0], [-0.03, 0.46, -0.02], [-0.1, 0.36, -0.20], [-0.6, 0.27, -0.31], [-1.0, 0.29, -0.24], EQ.clone().add(V(0.03, 0, 0))], 0.0028), 'steel', { ex: [0, 0.1, 0], noAnchor: true });
+  // ════════ FRENO DE MANO: palanca con trinquete, cable al ecualizador y a cada tambor ════════
+  // La palanca va al lado de la de cambios, hacia el conductor (dueño), tomada con dos pernos al frente de la caja de los asientos: en reposo
+  // queda inclinada hacia adelante y se tira hacia atrás. Forma: lámina 93 del catálogo; inclinación, figura de la hoja 18-48 del manual;
+  // tamaño y altura del pivote, a escala de esos dibujos (aprox.). Marco de la palanca: x a lo largo del tubo, y hacia atrás y arriba.
+  const HBP = V(0.180, 0.742, -0.078), HB0 = 1.012, HBN = 0.054, HBX = [0, 0.25, 0], HW = 0.136;      // pivote, ángulo en reposo (58°), giro por muesca y cara del frente de la caja
+  const H = (geo, kind, o = {}) => A('freno_mano', geo, kind, { ex: HBX, ...o });
+  const lever = group('freno_mano', root, HBP.toArray(), HBX);
+  { const P = (geo, kind, p = [0, 0, 0], o = {}) => A('freno_mano', geo, kind, { parent: lever, p, ...o });
+    P(cylX(0.0118, 0.170, 24), 'dark', [0.0920, 0.0285, 0]);                                                  // tubo
+    P(smooth(loft([[0.1490, 0.0125], [0.1500, 0.0142], [0.1560, 0.0148], [0.1900, 0.0152], [0.2280, 0.0150], [0.2440, 0.0143], [0.2505, 0.0125], [0.2525, 0.0090]].map(([x, r]) => Array.from({ length: 24 }, (_, k) => { const t = k / 24 * Math.PI * 2; return [x, 0.0285 + r * Math.cos(t), r * 0.94 * Math.sin(t)]; }))), 0.8), 'rubber');   // empuñadura
+    for (const x of [0.165, 0.176, 0.187, 0.198, 0.209, 0.220, 0.231]) P(new THREE.TorusGeometry(0.0151, 0.0009, 6, 28).rotateY(Math.PI / 2), 'rubber', [x, 0.0285, 0], { s: [1, 1, 0.94] });   // anillos de agarre
+    P(cylX(0.0058, 0.0150, 16), 'plastic', [0.2580, 0.0285, 0]); P(new THREE.SphereGeometry(0.0058, 14, 10), 'plastic', [0.2655, 0.0285, 0], { s: [0.6, 1, 1] });    // botón que suelta el trinquete
+    const side = fillet([[0.1290, 0.0290], [-0.0190, 0.0290], [-0.0170, -0.0180], [-0.0235, -0.0500], [-0.0100, -0.0600], [0.1250, 0.0180]], [0.003, 0.010, 0.012, 0.007, 0.010, 0.004]);
+    const eye = (x, y, r) => Array.from({ length: 14 }, (_, k) => [x + r * Math.cos(k / 14 * Math.PI * 2), y + r * Math.sin(k / 14 * Math.PI * 2)]);
+    for (const z of [-0.0100, 0.0080]) P(flank(side, z, z + 0.0020, [eye(0.0613, -0.0039, 0.0042), eye(0, 0, 0.0044), eye(-0.0147, -0.0505, 0.0040)]), 'steel');   // dos chapas en triángulo…
+    P(rbox(0.1520, 0.0020, 0.0200, 0.0008), 'steel', [0.0590, -0.0215, 0], { r: [0, 0, 0.5310] });               // …unidas por el borde de adelante
+    P(cylZ(0.0040, 0.0260, 12), 'machined', [0.0613, -0.0039, 0]); P(rbox(0.0300, 0.0085, 0.0040, 0.0015), 'machined', [0.0480, -0.0060, 0], { r: [0, 0, 0.12] });   // uña del trinquete y su eje
+    P(cylZ(0.0038, 0.0270, 12), 'machined', [-0.0147, -0.0505, 0]); }
+  H(cylZ(0.0042, 0.0320, 14), 'machined', { p: HBP.toArray() });                                               // eje
+  for (const s of [-1, 1]) H(cylZ(0.0072, 0.0032, 6), 'chrome', { p: [HBP.x, HBP.y, HBP.z + s * 0.0160] });
+  // soporte: dos orejas al eje y base al frente de la caja, con un perno arriba a la derecha y otro abajo a la izquierda (lámina 93)
+  for (const z of [-0.0135, 0.0115]) H(flank(fillet([[HW + 0.001, HBP.y - 0.026], [HW + 0.001, HBP.y + 0.024], [HBP.x - 0.012, HBP.y + 0.014], [HBP.x + 0.010, HBP.y + 0.007], [HBP.x + 0.009, HBP.y - 0.010], [HBP.x - 0.016, HBP.y - 0.022]], [0, 0, 0.010, 0.007, 0.007, 0.010]), HBP.z + z, HBP.z + z + 0.0020), 'steel');
+  { const Z = HBP.z, Y = HBP.y; H(across(fillet([[Z - 0.0400, Y - 0.0340], [Z - 0.0400, Y - 0.0060], [Z - 0.0135, Y + 0.0040], [Z - 0.0135, Y + 0.0240], [Z + 0.0135, Y + 0.0330], [Z + 0.0400, Y + 0.0330], [Z + 0.0400, Y + 0.0080], [Z + 0.0135, Y - 0.0040], [Z + 0.0135, Y - 0.0260], [Z - 0.0135, Y - 0.0340]], 0.007), HW + 0.0030, HW + 0.0004), 'steel');
+    for (const [z, y] of [[0.0270, 0.0200], [-0.0270, -0.0200]]) { H(cylX(0.0092, 0.0016, 18), 'bar', { p: [HW + 0.0040, Y + y, Z + z] }); H(cylX(0.0066, 0.0052, 6), 'chrome', { p: [HW + 0.0074, Y + y, Z + z] }); } }
+  H(sector(0.0300, 0.0440, 0.10, 1.72, 16), 'machined', { p: [HBP.x, HBP.y, HBP.z - 0.0016], s: [1, 1, 0.0032] });                                              // sector dentado, fijo al soporte
+  for (let k = 0; k < 13; k++) { const t = 0.16 + k * 0.118; H(rbox(0.0034, 0.0036, 0.0032, 0.0006), 'machined', { p: [HBP.x + 0.0446 * Math.cos(t), HBP.y + 0.0446 * Math.sin(t), HBP.z], r: [0, 0, t + 0.5] }); }
+  // comienzo del cable: ojo en la punta de abajo de las chapas, vástago con tuerca de regulación y goma que cruza el frente de la caja
+  const HBG = V(HW + 0.0300, 0.7035, HBP.z), hbG = group('freno_mano', root, [0, 0, 0], HBX), hbM = (geo, kind) => dyn(A('freno_mano', geo, kind, { parent: hbG }));
+  const hbEye = hbM(cylZ(0.0070, 0.0062, 18), 'dark'), hbRod = hbM(cylY(0.0026, 1, 10), 'machined'), hbNut = hbM(cylX(0.0062, 0.0080, 6), 'brass');
+  for (let k = 0; k < 6; k++) H(new THREE.TorusGeometry(0.0056 + k * 0.0006, 0.0021, 8, 20).rotateY(Math.PI / 2), 'rubber', { p: [HW + 0.0285 - k * 0.0042, HBG.y, HBG.z] });
+  for (const x of [HW + 0.0030, HW - 0.0060]) H(cylX(0.0125, 0.0042, 20), 'rubber', { p: [x, HBG.y, HBG.z] });                                                   // pasamuros
+  const hbV = new THREE.Vector3(), hbU = new THREE.Vector3(), hbQ = V(0, 1, 0);
+  function poseHand(n) {                                                                                         // n: muescas
+    const t = HB0 + n * HBN, c = Math.cos(t), q = Math.sin(t); lever.rotation.z = t;
+    hbV.set(HBP.x - 0.0147 * c + 0.0505 * q, HBP.y - 0.0147 * q - 0.0505 * c, HBP.z); hbEye.position.copy(hbV);
+    hbU.copy(HBG).sub(hbV); const l = hbU.length(); hbRod.position.copy(hbV).addScaledVector(hbU, 0.5); hbRod.scale.y = l; hbU.normalize(); hbRod.quaternion.setFromUnitVectors(hbQ, hbU);
+    hbNut.position.copy(hbV).addScaledVector(hbU, 0.0140); hbNut.rotation.z = Math.atan2(hbU.y, hbU.x);
+  }
+  // el cable cruza el frente de la caja, pasa sobre la tapa del radiador hacia el copiloto, baja por fuera de su plancha derecha y sigue junto al larguero; vuelve al
+  // centro por sobre el estanque y llega al ecualizador, encima del cardán (planta 18-49 y 18-50 del manual; las alturas, supuestas)
+  const EQ = V(-1.475, 0.470, 0);
+  A('freno_mano', tube([[HW - 0.004, HBG.y, HBG.z], [0.1235, 0.7045, -0.0730], [0.1175, 0.7100, -0.0283], [0.1108, 0.7170, 0.0368], [0.1072, 0.7222, 0.1173], [0.1053, 0.7233, 0.2010], [0.1056, 0.7091, 0.2743], [0.1007, 0.6664, 0.3116], [0.0893, 0.6031, 0.3117], [0.0757, 0.5377, 0.2979], [0.0616, 0.4822, 0.2784], [0.0463, 0.4377, 0.2640], [0.0064, 0.4212, 0.2786], [-0.0499, 0.379, 0.2767], [-0.0988, 0.3541, 0.2718], [-0.1493, 0.3385, 0.2709], [-0.2021, 0.3363, 0.2746], [-0.251, 0.3479, 0.2861], [-0.2898, 0.3657, 0.3141], [-0.334, 0.379, 0.349], [-0.436, 0.362, 0.376], [-0.581, 0.350, 0.388], [-0.757, 0.345, 0.389], [-0.916, 0.348, 0.390], [-1.036, 0.355, 0.391], [-1.124, 0.377, 0.392], [-1.198, 0.418, 0.391], [-1.262, 0.459, 0.359], [-1.324, 0.472, 0.269], [-1.388, 0.472, 0.147], [-1.440, 0.471, 0.040], EQ.clone().add(V(0.013, 0, 0.004))], 0.0030, false, 230), 'steel', { ex: [0, 0.1, 0], noAnchor: true });
   const eq = group('freno_mano', root, EQ.toArray(), [0, -0.1, 0]);
-  A('freno_mano', rbox(0.016, 0.012, 0.07, 0.004), 'dark', { parent: eq, noAnchor: true });
-  for (const s of [1, -1]) {
-    const end = V(-WB - 0.07, RW - 0.05, s * (RZ - 0.03));
-    A('freno_mano', tube([EQ.clone().add(V(0, 0, s * 0.03)), [-1.35, 0.30, s * 0.22], [-1.62, 0.26, s * 0.43], [-1.80, 0.22, s * 0.50], end], 0.0028), 'steel', { ex: [0, -0.1, s * 0.2], noAnchor: true });
+  A('freno_mano', rbox(0.016, 0.012, 0.074, 0.004), 'dark', { parent: eq, noAnchor: true });
+  // los dos cables de atrás pasan por los ganchos del travesaño 6 y de ahí bajan a cada rueda
+  for (const [s, Q] of [[1, [[-1.508, 0.488, 0.060], [-1.538, 0.500, 0.079], [-1.607, 0.492, 0.106], [-1.698, 0.463, 0.150], [-1.756, 0.402, 0.232], [-1.784, 0.348, 0.325], [-1.791, 0.317, 0.390], [-1.791, 0.298, 0.436], [-1.785, 0.281, 0.477], [-1.796, 0.252, 0.509], [-1.838, 0.2295, 0.541]]], [-1, [[-1.508, 0.488, -0.110], [-1.538, 0.500, -0.162], [-1.597, 0.495, -0.206], [-1.663, 0.462, -0.258], [-1.713, 0.412, -0.290], [-1.755, 0.360, -0.329], [-1.779, 0.324, -0.382], [-1.787, 0.301, -0.432], [-1.784, 0.281, -0.477], [-1.796, 0.252, -0.509], [-1.838, 0.2295, -0.541]]]]) {
+    const end = V(-WB - 0.07, RW - 0.05, s * (RZ - 0.031));
+    flex(A('freno_mano', tube([EQ.clone().add(V(0, 0, s * 0.030)), ...Q, end], 0.0028, false, 100), 'steel', { ex: [0, -0.1, s * 0.2], noAnchor: true }), 0,
+      p => Math.sin(Math.PI / 2 * Math.min(1, Math.max(0, (-1.65 - p.x) / 0.16))));
   }
 
-  // ════════ VACÍO: manguera del servofreno al múltiple de admisión ════════
-  const cv = MCW(0.12, 0.052, 0.012), mani = ELv(E.pts.carbInlet).add(V(0.03, -0.045, -0.03));
-  A('servofreno', tube([cv, cv.clone().add(V(0.02, 0.04, 0)), V(0.42, 0.66, -0.25), V(0.22, 0.56, -0.26), V(0.05, 0.63, -0.22), V(-0.1, 0.6, -0.12), mani.clone().add(V(0.04, 0.05, -0.03)), mani], 0.0062, false, 60), 'hose', { press: 'v', ex: [0.2, 0.2, -0.1], noAnchor: true });
+  // ════════ VACÍO: del múltiple de admisión al servofreno, por tres mangueras y dos tubos de metal (lámina 78) ════════
+  // sale por el lado del copiloto, pasa sobre el servofreno y baja junto a la lata de adelante; un tubo sigue bajo el piso, entre los largueros, y sube
+  // por fuera de la plancha izquierda del radiador; el otro cruza sobre el ventilador, entre la tapa de válvulas y el múltiple (recorrido supuesto)
+  const cv = MCW(VX[0] + 0.0105, VX[1] + 0.0240, VX[2]), mani = ELv(E.pts.vac);
+  const VP = [cv, MCW(VX[0] + 0.0060, VX[1] + 0.0400, VX[2]), [0.4840, 0.9820, -0.3530], [0.5120, 0.9600, -0.3490], [0.5520, 0.9290, -0.3480], [0.5820, 0.8840, -0.3510], [0.5940, 0.8240, -0.3560], [0.5950, 0.7500, -0.3580], [0.5930, 0.6900, -0.3600],
+    [0.592, 0.627, -0.353], [0.585, 0.550, -0.350], [0.566, 0.478, -0.350], [0.559, 0.438, -0.347], [0.541, 0.420, -0.341], [0.490, 0.418, -0.335], [0.425, 0.402, -0.326], [0.372, 0.368, -0.286], [0.329, 0.340, -0.238], [0.272, 0.335, -0.203], [0.206, 0.354, -0.210], [0.1475, 0.3857, -0.2233], [0.1015, 0.4292, -0.2455], [0.0798, 0.4829, -0.2778], [0.0702, 0.5501, -0.3004],
+    [0.0597, 0.6196, -0.3086], [0.0374, 0.6793, -0.2968], [-0.0052, 0.7205, -0.2598], [-0.0699, 0.7325, -0.1955], [-0.152, 0.728, -0.130], [-0.251, 0.715, -0.089], [-0.334, 0.707, -0.050], [-0.382, 0.677, -0.028], mani];
+  { const cur = new THREE.CatmullRomCurve3(VP.map(p => (Array.isArray(p) ? V(...p) : p)), false, 'catmullrom', 0.35), at = i => cur.getPoint(i / (VP.length - 1)), VEX = [0.2, 0.2, -0.1];
+    for (const [i0, i1, r, kind] of [[0, 8.25, 0.0066, 'hose'], [7.9, 23.25, 0.0048, 'steel'], [22.9, 26.25, 0.0066, 'hose'], [25.9, 29.25, 0.0048, 'steel'], [28.9, 32, 0.0066, 'hose']]) {
+      const n = Math.ceil((i1 - i0) * 5); A('servofreno', tube(Array.from({ length: n + 1 }, (_, k) => at(i0 + (i1 - i0) * k / n)), r, false, n * 3), kind, { press: 'v', ex: VEX, noAnchor: true }); }
+    A('servofreno', cylX(0.0088, 0.0090, 18), 'rubber', { p: [0.4712, 0.4146, -0.3323], ex: VEX, noAnchor: true });                                   // goma donde cruza la pared de atrás del travesaño delantero
+    for (const i of [8.25, 22.9, 26.25, 28.9]) { const m = A('servofreno', new THREE.TorusGeometry(0.0056, 0.0012, 6, 20), 'hose', { p: at(i).toArray(), ex: VEX, noAnchor: true }); m.quaternion.setFromUnitVectors(V(0, 0, 1), at(i + 0.05).sub(at(i - 0.05)).normalize()); }   // punta de cada manguera, calzada en el tubo
+    for (const i of [8.0, 23.0, 26.0, 29.0]) { const m = A('servofreno', new THREE.TorusGeometry(0.0074, 0.0011, 6, 24), 'steel', { p: at(i).toArray(), ex: VEX, noAnchor: true }); m.quaternion.setFromUnitVectors(V(0, 0, 1), at(i + 0.05).sub(at(i - 0.05)).normalize()); } }      // abrazaderas
 
   // ════════ marcas de fallas (sólo se ven al simularlas) ════════
   const mark = (part, geo, kind, p) => { const m = dyn(A(part, geo, kind, { p: p.toArray(), pick: false, noAnchor: true })); m.visible = false; return m; };
-  R.leaks.del = [mark('canerias', new THREE.SphereGeometry(0.012, 12, 10), 'fluid', FB(-1).add(V(0, -0.11, 0))), mark('canerias', new THREE.TorusGeometry(0.014, 0.003, 6, 20).rotateY(Math.PI / 2), 'red', FB(-1).add(V(0, -0.05, -0.01)))];
-  R.leaks.tras = [mark('canerias', new THREE.SphereGeometry(0.012, 12, 10), 'fluid', TEE.clone().add(V(0, -0.07, 0))), mark('canerias', new THREE.TorusGeometry(0.016, 0.003, 6, 20), 'red', TEE.clone().add(V(0, 0.03, 0)))];
+  R.leaks.del = [mark('canerias', new THREE.SphereGeometry(0.012, 12, 10), 'fluid', V(0.002, 0.290, -0.388)), mark('canerias', new THREE.TorusGeometry(0.014, 0.003, 6, 20).rotateY(Math.PI / 2), 'red', V(0.0020, 0.3405, -0.3880))];
+  R.leaks.tras = [mark('canerias', new THREE.SphereGeometry(0.012, 12, 10), 'fluid', TEE.clone().add(V(0, -0.1080, 0))), mark('canerias', new THREE.TorusGeometry(0.016, 0.003, 6, 20), 'red', TEE.clone().add(V(0, 0.03, 0)))]; R.axle.push(...R.leaks.tras);
   R.leaks.vacio = [mark('servofreno', new THREE.TorusGeometry(0.014, 0.003, 6, 20).rotateY(Math.PI / 2), 'red', cv.clone().add(V(0.012, 0.01, 0)))];
-  for (const p of [V(0.33, 0.43, -0.44), V(0.10, 0.455, -0.45), V(0.30, 0.425, 0.0), V(0.0, 0.395, -0.36), V(-0.7, 0.395, -0.36), V(-1.2, 0.40, -0.36), FB(-1).add(V(0, -0.04, 0)), FB(1).add(V(0, -0.04, 0))])
+  for (const p of [V(0.4700, 0.3915, 0.0310), V(0.2500, 0.4240, -0.1360), V(0.1900, 0.4240, 0.1530), RL(-0.25), RL(-0.66), RL(-1.18), V(0.0410, 0.3690, -0.3900), V(0.0410, 0.3690, 0.3900)])
     R.bubbles.push(mark('canerias', new THREE.SphereGeometry(0.0062, 10, 8), 'white', p));
 
   ctx.setLevel('van');
@@ -312,9 +414,8 @@ export function buildBrakes(ctx, { ELv, E }) {
     st.cut = on;
     for (const id in planes) { const c = cutOn[id]; if (on && c) planes[id].set(c[0].clone(), c[1]); else planes[id].set(V(0, 1, 0), 1e4); }
   }
-  // el corte de la bomba y el servo: plano vertical que contiene su eje
-  { const n = az.clone(); cutOn.mc = [n, -n.dot(M)]; }
-  { const n = V(0, 0, 1); cutOn.dsp = [n, -n.dot(DSP)]; }
+  // cortes de la bomba con el servofreno y de la válvula: planos verticales por su eje
+  { const n = V(0, 0, 1); cutOn.mc = [n, -n.dot(M)]; cutOn.dsp = [n.clone(), -n.dot(DSP)]; }          // se les saca la mitad que mira al que los ve: la de la puerta y la del centro
   for (const id of Object.keys(cutOn)) plane(id);
 
   let lastWear = -1;
@@ -326,26 +427,26 @@ export function buildBrakes(ctx, { ELv, E }) {
     const h = 0.012 + 0.04 * lv; fluidRes.scale.y = h; fluidRes.position.y = -0.033 + h / 2;
   }
 
+  // el pedal gira en su eje; su ojo empuja la varilla, que se ladea apenas, y ésta la válvula y el diafragma. Devuelve lo que avanzó la varilla (m)
+  const E0 = V(PED.eye[0], PED.eye[1], 0), E1 = V(0, 0, 0);
+  function posePedal(t) {
+    pedal.rotation.z = t; swPin.position.x = 0.0090 - Math.min(0.006, 0.056 * t);                              // el vástago sale apenas el brazo se aleja (0,5–1 mm de juego, manual)
+    E1.copy(E0).applyAxisAngle(V(0, 0, 1), t).sub(E0); const d = E1.dot(ax), h = E1.dot(ay), k = Math.max(0, d - BK.freePlay / 1000 / BK.pedalRatio);
+    rodG.position.x = d; rodG.rotation.z = -Math.asin(h / PED.rod);
+    bst.hub.position.x = 0.0060 + k; bst.plate.position.x = 0.0205 + k; bst.prod.position.x = 0.0555 + k; bst.spring.position.x = 0.0270 + k; bst.spring.scale.x = 0.0800 - 0.0270 - k;
+    const q = 0.0205 + k - 0.0375; bst.diaph.scale.x = Math.abs(q) < 4e-4 ? 4e-4 : q; return d;
+  }
   function pose(r) {
     const ws = r.wear, d = ws.disc / 1000, Lp = Math.max(0, ws.pad - 5.5) / 1000, B = 0.0055;
     const kF = Math.min(1, r.pf / 4), kR = Math.min(1, Math.max(r.pr / 4, hbE));
-    // pedal y varilla
-    pedal.rotation.z = (r.travel / 1000) / 0.342;
-    swPin.position.x = 0.022 + Math.min(0.006, pedal.rotation.z * 0.047);   // el vástago sale apenas el brazo se aleja (0,5–1 mm de juego, manual)
-    const rodT = Math.max(0, r.travel - BK.freePlay) / 1000 / BK.pedalRatio;
-    bst.rod.position.x = -0.05 + rodT; bst.prod.position.x = 0.075 + rodT;
-    const assistK = r.fail === 'vacio' ? 0 : Math.min(1, r.assist / BK.servoMax);
-    bst.diaph.position.x = 0.040 + rodT + 0.004 * assistK; bst.hub.position.x = 0.030 + rodT;
-    const sp0 = 0.045 + rodT; bst.spring.position.x = sp0; bst.spring.scale.x = 0.084 - sp0;
-    // pistones de la bomba
-    const gap0 = 0.024;
-    let s1 = rodT, s2 = rodT * 0.5;
-    if (r.fail === 'del') { s1 = Math.min(rodT * 2.2, gap0 + rodT * 0.3); s2 = Math.max(0, s1 - gap0); }
-    if (r.fail === 'tras') { s2 = Math.min(rodT * 1.6, 0.028); s1 = s2 + rodT * 0.4; }
-    mp.p1.position.x = 0.112 + s1; mp.p2.position.x = 0.160 + s2;
-    const a1 = 0.125 + s1, b1 = 0.149 + s2, a2 = 0.171 + s2, b2 = 0.216;
-    mp.s1.position.x = a1; mp.s1.scale.x = Math.max(0.002, b1 - a1); mp.s2.position.x = a2; mp.s2.scale.x = b2 - a2;
-    mp.f1.position.x = a1; mp.f1.scale.x = Math.max(0.0005, b1 - a1); mp.f2.position.x = a2; mp.f2.scale.x = b2 - a2;
+    // pedal, varilla y servofreno
+    const rod = posePedal((r.travel / 1000) / PED.R), rodT = Math.max(0, rod - BK.freePlay / 1000 / BK.pedalRatio);
+    // pistones de la bomba: el primario avanza con la varilla; el secundario, empujado por el líquido. Con un circuito vacío, el pistón corre hasta su tope
+    const gap0 = 0.0090, s1 = rodT, s2 = r.fail === 'del' ? Math.max(0, s1 - gap0) : r.fail === 'tras' ? Math.min(s1, gap0) : s1 * 0.45;
+    mp.p1.position.x = 0.0750 + s1; mp.p2.position.x = 0.1615 + s2;
+    const a1 = 0.1190 + s1, b1 = 0.1615 + s2, a2 = 0.1930 + s2, b2 = 0.2190;
+    mp.s1.position.x = a1; mp.s1.scale.x = Math.max(0.002, b1 - a1); mp.s2.position.x = a2; mp.s2.scale.x = Math.max(0.002, b2 - a2);
+    mp.f1.position.x = a1; mp.f1.scale.x = Math.max(0.0005, b1 - a1); mp.f2.position.x = a2; mp.f2.scale.x = Math.max(0.0005, b2 - a2);
     // discos y calipers
     const g = GAP_PAD * (1 - kF);
     for (const c of R.cal) {
@@ -353,8 +454,8 @@ export function buildBrakes(ctx, { ELv, E }) {
       c.disc.scale.z = d;
       const f = d / 2 + g + Lp + B, f0 = 0.005 + GAP_PAD + 0.010 + B;
       c.hous.position.z = s * (f - f0);
-      slab(P.outL, s * (d / 2 + g), s * (d / 2 + g + Lp)); slab(P.outB, s * (d / 2 + g + Lp), s * f);
-      slab(P.inL, -s * (d / 2 + g), -s * (d / 2 + g + Lp)); slab(P.inB, -s * (d / 2 + g + Lp), -s * f);
+      slab(P.outL, s * (d / 2 + g), s * (d / 2 + g + Lp)); slab(P.outB, s * (d / 2 + g + Lp), s * (f - 0.0008)); slab(P.outS, s * (f - 0.0008), s * f);
+      slab(P.inL, -s * (d / 2 + g), -s * (d / 2 + g + Lp)); slab(P.inB, -s * (d / 2 + g + Lp), -s * (f - 0.0008)); slab(P.inS, -s * (f - 0.0008), -s * f);
       P.outL.visible = P.inL.visible = Lp > 0.0001;
       c.piston.position.z = -s * f;
       const back = -s * (f + 0.03), bottom = -s * 0.070 + c.hous.position.z;     // líquido detrás del pistón
@@ -372,10 +473,10 @@ export function buildBrakes(ctx, { ELv, E }) {
       const span = 2 * (0.005 + ext); sh.wf.scale.x = span;
     }
     // freno de mano
-    lever.rotation.z = -(0.04 + st.hb * 0.05);
+    poseHand(st.hb);
     eq.position.x = EQ.x + 0.012 * hbE;
     // válvula DSP: la bola rueda hacia adelante y cierra el paso al frenar fuerte
-    ball.position.x = -0.012 + (r.dsp ? 0.022 : Math.min(0.012, r.a / BK.dspG * 0.012));
+    ball.position.x = -0.0130 + (r.dsp ? 0.0270 : Math.min(0.0140, r.a / BK.dspG * 0.0140));
     // fallas visibles
     for (const k in R.leaks) R.leaks[k].forEach(m => (m.visible = st.fail === k));
     R.bubbles.forEach(m => (m.visible = st.fail === 'aire'));
@@ -458,12 +559,12 @@ export function buildBrakes(ctx, { ELv, E }) {
   recompute();
   return {
     planes, bind, setCuts, tick, paint, recompute, startStop, spinRotors,
-    demoPedal(k) { pedal.rotation.z = 0.2 * k; swPin.position.x = 0.022 + Math.min(0.006, pedal.rotation.z * 0.047); },   // fuera de la vista Frenos: sólo el pedal y el interruptor
+    demoPedal(k) { posePedal(0.26 * k); },   // fuera de la vista Frenos: el pedal con su varilla y el interruptor
     stopSeq() { st.lastResult = null; if (st.seq) { st.seq = null; st.v = 0; st.pedalF = st.on ? st.force : 0; recompute(); } },
     set(o) { Object.assign(st, o); return recompute(); },
     get state() { return st; },
     get result() { return st.last; },
-    groups: { fl: [R.cal[1].cal, R.cal[1].rot], rl: [R.shoes[1].rot, R.shoes[1].plate], pedal: [pedal, mc, res], dsp: dspG, lever },
-    corners: { f: R.cal.map(c => ({ s: c.s, rot: c.rot, cal: c.cal })), r: R.shoes.map(c => ({ s: c.s, rot: c.rot, plate: c.plate })) },   // la vista Suspensión los cuelga de la mangueta y del puente
+    groups: { fl: [R.cal[1].cal, R.cal[1].rot], rl: [R.shoes[1].rot, R.shoes[1].plate], pedal: [pedal, mc], dsp: dspG, lever },
+    corners: { f: R.cal.map(c => ({ s: c.s, rot: c.rot, cal: c.cal })), r: R.shoes.map(c => ({ s: c.s, rot: c.rot, plate: c.plate })) }, flex: R.flex, axle: R.axle,   // la vista Suspensión los cuelga de la mangueta y del puente
   };
 }

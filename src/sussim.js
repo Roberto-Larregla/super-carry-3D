@@ -1,10 +1,11 @@
 // Suspensión y dirección del SK410: geometría del manual (alineación, ángulos de giro, radio de giro), la cadena de la
 // dirección (volante → piñón → cremallera → varilla → palanca central → barras → manguetas), un modelo de la carrocería
 // sobre sus cuatro ruedas para baches, lomos de toro y curvas, y los neumáticos (carga, presión, huella y desgaste).
-// Del manual: ángulos 34° / 28°, radio de giro 4,1 m, convergencia, caída, avance y pivote, el esquema de la dirección y
-// los aprietes. De la tabla de carga: lo que lleva un neumático 82 a cada presión. El resto (resortes, amortiguadores,
-// masas, centros de balanceo, la relación de la dirección) son valores típicos de un furgón así, para que las proporciones
-// se vean bien. La carga la comparten las vistas Frenos y Transmisión, y la presión de los neumáticos, la de Transmisión.
+// Del manual: ángulos 34° / 28°, radio de giro 4,1 m, convergencia, caída, avance y pivote, los aprietes y, medidos en sus
+// dibujos, las palancas de la dirección, los puntos de la suspensión y la luz a los topes. De la tabla de carga: lo que lleva
+// un neumático 82 a cada presión. La rigidez de los resortes está calculada con sus medidas (alambre, diámetro y vueltas del
+// espiral; ancho, largo y espesor de las hojas). El resto (amortiguadores, masas, centros de balanceo) son valores típicos de
+// un furgón así, para que las proporciones se vean bien. La carga la comparten las vistas Frenos y Transmisión, y la presión de los neumáticos, la de Transmisión.
 import { MOTOR } from './motor.js';
 import { WB, TF, RW } from './geom.js';
 
@@ -22,10 +23,11 @@ export const VEH = {
   pass: { m: 75, x: -0.2, y: 0.95, z: 0.33 },
   cargo: { x: -1.45, yLow: 0.77, yHigh: 1.07 },                        // carga en el piso o apilada hasta el techo
   payload: 550, driver: 75,                                            // carga útil con el conductor (prueba de 1986)
-  kf: 15600, kr: 23800,                                                // N/m en la rueda (est.): adelante ≈ 1,5 Hz, atrás ≈ 1,8 Hz vacío
-  zf: 0.58, zs: 0.42, zw: 0.60,                                        // brazos en balanceo: puntal, paquetes de resortes y ruedas traseras
+  kf: 33000, kr: 36000,                                                // N/m en la rueda, calculados con las medidas de los resortes (± 25 %): ≈ 2 Hz vacío
+  help: { c: 0.037, k: 90000 },                                        // la hoja de abajo de cada paquete, más gruesa y recta: entra a trabajar cuando atrás baja unos 4 cm
+  zf: 0.58, zs: 0.451, zw: 0.60,                                        // brazos en balanceo: puntal, paquetes de resortes y ruedas traseras
   karb: 5000,                                                          // barra estabilizadora (N/m entre las dos ruedas, est.)
-  gapF: 0.065, gapR: 0.10, droopF: 0.09, droopR: 0.10,                  // luz a los topes de goma y extensión máxima, vacío (est.)
+  gapF: 0.058, gapR: 0.075, droopF: 0.06, droopR: 0.10,                 // luz a los topes de goma (dibujos del manual) y extensión máxima, vacío
   hrcF: 0.08, hrcR: 0.30, hpc: 0.25,                                   // centros de balanceo y de cabeceo (est.)
   mu: 0.8, kus: 2 * D2R / G,                                           // agarre en seco y subviraje (2° por g, est.)
 };
@@ -71,16 +73,16 @@ export const wheelPsi = (fail = SUS_FAIL.f) => [TIREP.f, fail === 'neumatico' ? 
 export function rrK(kmh = 40) { const p = wheelPsi(); return p.reduce((a, q) => a + TIRE.rr(q, kmh), 0) / 4 / TIRE.rr(26, kmh); }
 
 // ═══ Dirección (vista en planta: x adelante, z a la derecha; volante a la izquierda) ═══
-// Esquema del manual (secc. 17), al revés porque el dibujo es de volante a la derecha: la caja va al lado del conductor,
-// oblicua, con el piñón en la punta de afuera; la cremallera empuja una varilla que gira la palanca central (en el marco
-// de la suspensión) y ésta mueve las dos barras, que van detrás del eje, hasta los brazos de las manguetas.
+// Medida en el dibujo del manual (hoja 16-2), al revés porque es de volante a la derecha: la caja va al lado del conductor,
+// oblicua, con el piñón hacia la punta de afuera; la cremallera empuja una varilla que gira la palanca central (sobre el
+// marco de la suspensión) y ésta mueve las dos barras, que van detrás del eje, hasta los brazos de las manguetas.
 export const STEER = {
-  PV: [0.11, 0], lf: 0.12, beta: 20 * D2R, lr: 0.15, tz: 0.022,      // palanca central: pivote, brazo de adelante (y su ángulo) y de atrás, rótulas de las barras
-  Eout: [0.33, -0.355], Ein: [0.26, -0.10],                            // eje de la cremallera: punta del piñón y rótula de la varilla (al centro)
-  K: [-0.0157, 0.5536], ra: 0.13, alpha: 9 * D2R,                      // eje del pivote a la altura de las barras; brazo de la mangueta
-  turns: 3.3,                                                          // vueltas del volante de tope a tope (est.)
+  PV: [0.117, 0], lf: 0.155, beta: 30 * D2R, lr: 0.157, tz: 0.0255,     // palanca central: pivote, brazo de adelante (y su ángulo) y de atrás, rótulas de las barras
+  Eout: [0.523, -0.403], Ein: [0.315, -0.041],                         // eje de la cremallera: punta de afuera y unión con la varilla (al centro)
+  K: [-0.0085, 0.540], ra: 0.119, alpha: 10.5 * D2R,                   // eje del pivote a la altura de las barras; brazo de la mangueta
+  turns: 3.7,                                                          // vueltas del volante de tope a tope: ≈ 34 mm de cremallera por vuelta (piñón medido en el manual, aprox.)
   lockIn: 34 * D2R, lockOut: 28 * D2R,                                 // manual
-  y: { rack: 0.30, drag: 0.29, lever: 0.25, tie: 0.20 },
+  y: { rackIn: 0.357, rackOut: 0.372, drag: 0.372, lever: 0.350, tieIn: 0.263, tieOut: 0.2265 },   // alturas: cremallera (adentro y afuera), varilla, palanca y rótulas de las barras
 };
 {
   const S = STEER, sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = a => Math.hypot(a[0], a[1]);
@@ -108,9 +110,9 @@ export function linkage(u) {
   }
   return out;
 }
-// topes de la cremallera: donde la rueda de adentro llega a 34°
-STEER.uMax = bisect(u => -linkage(u).dR - STEER.lockIn, 0, 0.12);        // a la derecha
-STEER.uMin = bisect(u => linkage(u).dL - STEER.lockIn, -0.12, 0);        // a la izquierda
+// topes de la cremallera: donde la rueda de adentro llega a 34° (más allá la cadena se pasa de punto: por eso no se busca más lejos)
+STEER.uMax = bisect(u => -linkage(u).dR - STEER.lockIn, 0, 0.085);        // a la derecha
+STEER.uMin = bisect(u => linkage(u).dL - STEER.lockIn, -0.085, 0);        // a la izquierda
 STEER.C = (STEER.uMax - STEER.uMin) / STEER.turns;                       // m de cremallera por vuelta del volante
 STEER.swMax = -STEER.uMin / STEER.C * 360; STEER.swMin = -STEER.uMax / STEER.C * 360;   // grados del volante en cada tope (positivo: a la izquierda)
 STEER.rPin = STEER.C / (2 * Math.PI);                                    // radio del piñón equivalente
@@ -191,7 +193,7 @@ export function createSus() {
     for (const [m, x, y, z] of mp.extra) { dm += m; Ith += m * ((x - xr) ** 2 + 0.03); Iph += m * (z * z + 0.6 * (y - hr) ** 2 + 0.04); hs += m * y; xs += m * x; }
     P.ms = m0s + dm; P.Ith = Ith; P.Iph = Iph; P.hs = hs / P.ms; P.xs = xs / P.ms;
     P.hrc = VEH.hrcF + (VEH.hrcR - VEH.hrcF) * clamp(-P.xs / WB, 0, 1);
-    const damp = f === 'amort' ? 0.22 : 1, cF = 1000 * damp, cR = 1150 * damp;
+    const damp = f === 'amort' ? 0.22 : 1, cF = 1350 * damp, cR = 1470 * damp;
     P.cbF = 0.7 * cF; P.crF = 1.3 * cF; P.cbR = 0.7 * cR; P.crR = 1.3 * cR;
     P.kf = [VEH.kf, f === 'espiral' ? VEH.kf * 0.9 : VEH.kf];
     P.pf = [0, f === 'espiral' ? -VEH.kf * 0.03 : 0];                    // espiral cortado: esa esquina baja unos 3 cm
@@ -201,7 +203,8 @@ export function createSus() {
     P.Iur = 2 * 19 * VEH.zw ** 2 + 40 * 0.09;
     // lo que baja cada esquina con esta carga, quieto (para medir el movimiento desde ahí)
     let fF = 0, fR = 0; for (const [m, x] of mp.extra) { const fr = clamp((x + WB) / WB, 0, 1); fF += m * G * fr / 2; fR += m * G * (1 - fr) / 2; }
-    P.c0 = [fF / VEH.kf - P.pf[0] / VEH.kf, fF / P.kf[1] - P.pf[1] / P.kf[1], fR / VEH.kr - P.pr / VEH.kr, fR / VEH.kr - P.pr / VEH.kr];
+    const down = F => { const c = F / VEH.kr, H = VEH.help; return c <= H.c ? c : (F + H.k * H.c) / (VEH.kr + H.k); }, cr0 = down(fR - P.pr);
+    P.c0 = [fF / VEH.kf - P.pf[0] / VEH.kf, fF / P.kf[1] - P.pf[1] / P.kf[1], cr0, cr0];
   }
   params();
   const stops = (c, gap, droop) => (c > gap ? 6e4 * (c - gap) + 3e6 * (c - gap) ** 2 : 0) + (c < -droop ? 2e5 * (c + droop) : 0);
@@ -247,7 +250,7 @@ export function createSus() {
       const ub = z + (-WB - P.xr) * th - s * VEH.zs * ph, vb = vz + (-WB - P.xr) * vth - s * VEH.zs * vph;
       const c = ua - ub, cd = va - vb;
       const bs = stops(c, VEH.gapR + P.pr / VEH.kr, VEH.droopR - P.pr / VEH.kr);
-      const fsp = VEH.kr * c + P.pr + dampF(cd, P.cbR, P.crR) + bs;
+      const fsp = VEH.kr * c + VEH.help.k * Math.max(0, c - VEH.help.c) + P.pr + dampF(cd, P.cbR, P.crR) + bs;
       F.c[i] = c; F.cd[i] = cd; F.bs[i] = bs; F.s[i] = fsp;
       const uw = X.wr - s * VEH.zw * X.ps, vw = Vv.wr - s * VEH.zw * Vv.ps;
       let ft = P.F0tr + P.kt[i] * (road.h[i] - uw) + P.ct * (road.v[i] - vw); ft = Math.max(0, ft);
@@ -336,8 +339,9 @@ export function createSus() {
   // frecuencia propia de cada eje con la carga del momento (Hz)
   function freq() {
     const fs = P.ms * clamp((P.xs + WB) / WB, 0, 1) / 2, rs = P.ms / 2 - fs;
-    const kF = VEH.kf * P.kt[0] / (VEH.kf + P.kt[0]), kR = VEH.kr * P.kt[2] / (VEH.kr + P.kt[2]);
-    return { f: Math.sqrt(kF / fs) / (2 * Math.PI), r: Math.sqrt(kR / rs) / (2 * Math.PI) };
+    const help = (P.c0[2] + P.c0[3]) / 2 > VEH.help.c, kr = VEH.kr + (help ? VEH.help.k : 0);   // ¿ya se apoya en la hoja gruesa?
+    const kF = VEH.kf * P.kt[0] / (VEH.kf + P.kt[0]), kR = kr * P.kt[2] / (kr + P.kt[2]);
+    return { f: Math.sqrt(kF / fs) / (2 * Math.PI), r: Math.sqrt(kR / rs) / (2 * Math.PI), help };
   }
   // luz que queda a los topes atrás (m), con la carga asentada
   const rearGap = () => VEH.gapR + P.pr / VEH.kr - (P.c0[2] + P.c0[3]) / 2;   // quieto, con la carga del momento

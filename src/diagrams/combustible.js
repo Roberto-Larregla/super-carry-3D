@@ -4,7 +4,7 @@ export function combustible(root) {
   const st = { T: 4, choke: false, contact: true, mode: 'actual', squirt: 0, level: 0 };
 
   // ═══ Recorrido de la bencina ═══
-  const f0 = svg(400, 92, 'Recorrido de la bencina desde el estanque al carburador');
+  const f0 = svg(400, 122, 'Recorrido de la bencina desde el estanque al carburador, y su vuelta');
   const boxes = [
     { x: 8, w: 84, t1: 'Estanque', t2: '37 L, bajo el piso' },
     { x: 112, w: 70, t1: 'Filtro', t2: 'cartucho' },
@@ -14,7 +14,10 @@ export function combustible(root) {
   boxes.forEach(b => { s('rect', { x: b.x, y: 18, width: b.w, height: 46, rx: 6, class: 'node' }, f0); t(f0, b.x + b.w / 2, 38, b.t1, 'lbl strong', 'middle'); t(f0, b.x + b.w / 2, 53, b.t2, 'lbl lbl-xs', 'middle'); });
   const fl0 = [];
   for (let i = 0; i < 3; i++) { const x0 = boxes[i].x + boxes[i].w, x1 = boxes[i + 1].x; s('path', { d: `M${x0},41 L${x1},41`, class: 'pipe fuel-pipe' }, f0); fl0.push(s('path', { d: `M${x0},41 L${x1},41`, class: 'flow fuel', 'stroke-dasharray': '4 6' }, f0)); }
-  t(f0, 200, 82, 'La cuba mantiene el nivel: la aguja deja entrar sólo lo que se consume.', 'lbl lbl-xs', 'middle');
+  { const d = 'M349,64 L349,82 L50,82 L50,64'; s('path', { d, class: 'pipe fuel-pipe', fill: 'none' }, f0); fl0.push(s('path', { d, class: 'flow fuel', fill: 'none', 'stroke-dasharray': '4 6' }, f0));     // vuelta
+    s('circle', { cx: 262, cy: 82, r: 6, class: 'node' }, f0); s('path', { d: 'M265,78.5 L259,82 L265,85.5 Z', class: 'link' }, f0); }
+  t(f0, 124, 97, 'vuelve lo que sobra', 'lbl lbl-xs', 'middle'); t(f0, 262, 97, 'válvula: no la deja devolverse', 'lbl lbl-xs', 'middle');
+  t(f0, 200, 116, 'La cuba mantiene el nivel: la aguja deja entrar sólo lo que se consume.', 'lbl lbl-xs', 'middle');
 
   // ═══ Carburador en corte ═══
   const f = svg(400, 410, 'Carburador monocuerpo en corte con sus circuitos');

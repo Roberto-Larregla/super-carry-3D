@@ -20,6 +20,11 @@ const LC = { x0: 0.375, x1: 0.572, y0: 0.552, y1: 0.648, zw: ZW + 0.012 };   // 
 const FS = { x0: 0.392, x1: 0.556, y0: 0.49, y1: 0.556, zw: ZW + 0.004 };    // faldón con las salidas a los pies
 const ZC = -0.03;                                           // eje del centro del tablero
 
+// puntos de paso de las mangueras de la calefacción (furgón), tendidas sin tocar otras piezas
+const HOSE = { ida: [[-0.1791, 0.6427, -0.0328], [-0.1555, 0.6791, -0.0045], [-0.1403, 0.7118, 0.0477], [-0.1261, 0.7340, 0.1151], [-0.1042, 0.7444, 0.1858], [-0.0729, 0.7366, 0.2504], [-0.0347, 0.7062, 0.2986], [0.0042, 0.6569, 0.3260], [0.0379, 0.5988, 0.3337], [0.0653, 0.5451, 0.3276], [0.0862, 0.5007, 0.3103], [0.0944, 0.4678, 0.2832], [0.0941, 0.4473, 0.2548], [0.1136, 0.4311, 0.2406], [0.1459, 0.4163, 0.2347], [0.1911, 0.4016, 0.2032], [0.2616, 0.3832, 0.1588], [0.3572, 0.3707, 0.1208], [0.4543, 0.3712, 0.0960], [0.5319, 0.3947, 0.0826]],
+  vuelta: [[0.5597, 0.3788, 0.0279], [0.4855, 0.3556, 0.0479], [0.3843, 0.3549, 0.0837], [0.2817, 0.3618, 0.1226], [0.1989, 0.3778, 0.1692], [0.1460, 0.4019, 0.2129], [0.1243, 0.4329, 0.2161], [0.0902, 0.4409, 0.2237], [0.0767, 0.4598, 0.2423], [0.0729, 0.4680, 0.2924], [0.0660, 0.5023, 0.3304], [0.0362, 0.5562, 0.3363], [-0.0103, 0.5942, 0.3184], [-0.0539, 0.5807, 0.2807], [-0.0733, 0.5291, 0.2373], [-0.1026, 0.4845, 0.1995], [-0.1600, 0.4740, 0.1750]],
+  tubo: [[-0.2000, 0.4790, 0.1610], [-0.2410, 0.4890, 0.1400]], corta: [[-0.2715, 0.5030, 0.1150]] };
+
 export function buildHeater(ctx, { hOut, wpIn }) {
   const { V, rbox, cylX, cylY, cylZ, tube, helix, add, group } = ctx;
   const root = ctx.world.root;
@@ -58,7 +63,7 @@ export function buildHeater(ctx, { hOut, wpIn }) {
   A('calefactor', rbox(0.447 - X0, 0.004, 2 * ZW, 0.002), 'plastic', { p: [(X0 + 0.447) / 2, YT, ZH], ...CASE });
   { const g = new THREE.CylinderGeometry(SR, SR, 2 * ZW, 44, 1, true, Math.PI / 2, 2.1); g.rotateX(Math.PI / 2);   // techo curvo del caracol
     A('calefactor', g, 'plastic', { p: S.toArray(), ...CASE });
-    const w = new THREE.CylinderGeometry(SR - 0.005, SR - 0.005, 2 * ZW - 0.01, 30, 1, true, Math.PI / 2 - 1.75, 1.75); w.rotateX(Math.PI / 2);   // pared baja del caracol (garganta atrás)
+    const w = new THREE.CylinderGeometry(SR - 0.005, SR - 0.005, 2 * ZW - 0.004, 30, 1, true, Math.PI / 2 - 1.75, 1.75); w.rotateX(Math.PI / 2);   // pared baja del caracol (garganta atrás)
     A('calefactor', w, 'plastic', { p: S.toArray(), ...CASE }); }
   // cámara baja abultada y faldón con las salidas a los pies (a ambos costados y hacia la cabina)
   A('calefactor', rbox(LC.x1 - LC.x0, LC.y1 - LC.y0, 2 * LC.zw, 0.014), 'plastic', { p: [(LC.x0 + LC.x1) / 2, (LC.y0 + LC.y1) / 2, ZH], ...CASE });
@@ -76,7 +81,7 @@ export function buildHeater(ctx, { hOut, wpIn }) {
   A('calefactor', rbox(0.006, FS.y1 - FS.y0, 0.008, 0.002), 'dark', { p: [FS.x0 - 0.004, (FS.y0 + FS.y1) / 2, ZH] });
   A('calefactor', rbox(LC.x1 - LC.x0, 0.006, 0.008, 0.002), 'dark', { p: [(LC.x0 + LC.x1) / 2, LC.y0 - 0.002, ZH] });
   for (const [x, y] of [[X0 - 0.008, 0.77], [LC.x0 - 0.008, 0.60], [FS.x0 - 0.007, 0.515]]) A('calefactor', rbox(0.012, 0.02, 0.022, 0.003), 'dark', { p: [x, y, ZH] });
-  for (const s of [-1, 1]) for (const x of [0.43, 0.53]) A('calefactor', rbox(0.02, 0.016, 0.008, 0.003), 'dark', { p: [x, LC.y1 + 0.004, ZH + s * (LC.zw + 0.002)], ...(s < 0 ? HOLE : {}) });
+  for (const s of [-1, 1]) for (const x of [0.43, 0.53]) A('calefactor', rbox(0.02, 0.016, 0.018, 0.003), 'dark', { p: [x, LC.y1 + 0.004, ZH + s * (LC.zw - 0.003)], ...(s < 0 ? HOLE : {}) });
   // boquilla del desempañador del conductor (abajo a la izquierda, mira arriba-adelante; ahí entra el tubo blanco)
   const SP0 = V(0.537, 0.612, ZH - LC.zw + 0.004), SP1 = V(0.545, 0.645, -0.125);
   A('calefactor', rbox(0.05, 0.05, 0.026, 0.008), 'plastic', { p: [0.535, 0.61, ZH - LC.zw - 0.008] });
@@ -92,7 +97,7 @@ export function buildHeater(ctx, { hOut, wpIn }) {
   A('calef_ventilador', cylZ(0.006, 0.02, 8), 'steel', { p: [S.x, S.y, ZL - 0.095] });
   const fan = group('calef_ventilador', root, S.toArray(), EXV.calef_ventilador); H.fan = fan;
   A('calef_ventilador', cylZ(0.056, 0.004, 36), 'dark', { parent: fan, p: [0, 0, -0.085], ex: null });
-  A('calef_ventilador', cylZ(0.012, 0.03, 12), 'steel', { parent: fan, p: [0, 0, -0.07], ex: null });
+  A('calef_ventilador', cylZ(0.012, 0.03, 12), 'steel', { parent: fan, p: [0, 0, -0.07], ex: null }); A('calef_ventilador', cylZ(0.004, 0.034, 12), 'steel', { parent: fan, p: [0, 0, -0.0905], ex: null });   // maza y eje del motor
   A('calef_ventilador', new THREE.TorusGeometry(0.054, 0.0025, 6, 36), 'dark', { parent: fan, p: [0, 0, 0.03], ex: null });
   for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2; A('calef_ventilador', rbox(0.012, 0.0022, 0.115, 0.0008), 'dark', { parent: fan, p: [Math.cos(a) * 0.05, Math.sin(a) * 0.05, -0.027], r: [0, 0, a + 0.55], ex: null }); }
   // resistencia de 3 velocidades, en el costado conductor de la caja (manual)
@@ -134,8 +139,8 @@ export function buildHeater(ctx, { hOut, wpIn }) {
   A('calef_compuertas', rbox(0.055, 0.004, 2 * ZW - 0.01, 0.002), 'steel', { parent: dDef, p: [-0.0275, 0, 0], ex: null });
   A('calef_compuertas', cylZ(0.004, 2 * ZW, 8), 'steel', { parent: dDef, ex: null });
   const mlever = group('calef_compuertas', root, [0.432, 0.755, ZL - 0.01], EXV.calef_compuertas);   // palanca con cable (foto del lado conductor)
-  A('calef_compuertas', rbox(0.008, 0.07, 0.004, 0.002), 'steel', { parent: mlever, p: [0, 0.03, 0], ex: null });
-  A('calef_compuertas', rbox(0.06, 0.006, 0.004, 0.002), 'steel', { p: [0.456, 0.733, ZL - 0.012] });             // varilla a las compuertas
+  A('calef_compuertas', rbox(0.008, 0.096, 0.004, 0.002), 'steel', { parent: mlever, p: [0, 0.017, 0], ex: null }); A('calef_compuertas', cylZ(0.0035, 0.012, 12), 'steel', { p: [0.432, 0.755, ZL - 0.005] });
+  A('calef_compuertas', rbox(0.06, 0.006, 0.004, 0.002), 'steel', { p: [0.456, 0.733, ZL - 0.012] }); A('calef_compuertas', cylZ(0.003, 0.014, 12), 'steel', { p: [0.482, 0.733, ZL - 0.006] });             // varilla a las compuertas
   H.doors = { face: dFace, def: dDef }; H.levers.mode = mlever;
 
   // ════════ ADMISIÓN (lado copiloto; fotos y dueño) ════════
@@ -163,46 +168,50 @@ export function buildHeater(ctx, { hOut, wpIn }) {
 
   // ════════ DUCTOS Y SALIDAS ════════
   // rejillas del tablero (2 al centro junto a los mandos y 1 en cada extremo; dueño): aire que no pasa por el radiador
-  const VENTS = [ZC - 0.114, ZC + 0.114, -0.585, 0.585];
-  for (const z of VENTS) {
-    A('calef_ductos', rbox(0.012, 0.064, 0.060, 0.008), 'dark', { p: [0.372, 1.047, z] });
-    for (let k = 0; k < 4; k++) A('calef_ductos', rbox(0.014, 0.004, 0.052, 0.001), 'plastic', { p: [0.369, 1.027 + k * 0.013, z] });
+  const VENTS = [-0.1305, 0.0465, -0.585, 0.585];                 // las del centro, angostas y altas, pegadas a los mandos (lámina 106 del catálogo)
+  for (const [i, h, w, n] of [[0, 0.080, 0.033, 5], [1, 0.080, 0.033, 5], [3, 0.064, 0.060, 4]]) {
+    A('calef_ductos', rbox(0.012, h, w, 0.008), 'dark', { p: [0.372, 1.047, VENTS[i]] });
+    for (let k = 0; k < n; k++) A('calef_ductos', rbox(0.014, 0.004, w - 0.008, 0.001), 'plastic', { p: [0.369, 1.047 + (k - (n - 1) / 2) * 0.0135, VENTS[i]] });
   }
+  { const g = group('calef_ductos', root, [0.3087, 1.0401, VENTS[2]], EXV.calef_ductos); g.rotation.z = -0.6435;                 // la del extremo izquierdo mira hacia arriba, en el hombro del tablero
+    A('calef_ductos', rbox(0.012, 0.064, 0.060, 0.008), 'dark', { parent: g, ex: null }); for (let k = 0; k < 4; k++) A('calef_ductos', rbox(0.014, 0.004, 0.052, 0.001), 'plastic', { parent: g, ex: null, p: [-0.003, -0.020 + k * 0.013, 0] }); }
   // distribuidor: sale ancho de arriba de la caja (pieza trapezoidal bajo la radio, foto de frente) y reparte bajo el tablero
-  { const t = new THREE.Shape(), zt0 = -0.01, zt = 0.215;   // en el plano (−z, y)
-    t.moveTo(-(ZH - ZW), YT); t.lineTo(-(ZH + ZW), YT); t.lineTo(-(zt0 + zt), 0.937); t.lineTo(-(zt0 - zt), 0.937); t.lineTo(-(ZH - ZW), YT);
+  { const t = new THREE.Shape(), zR = 0.205, zI = -0.176;   // en el plano (−z, y); a la izquierda termina antes de la plancha de la columna
+    t.moveTo(-(ZH - ZW), YT); t.lineTo(-(ZH + ZW), YT); t.lineTo(-zR, 0.937); t.lineTo(-zI, 0.937); t.lineTo(-(ZH - ZW), YT);
     const g = new THREE.ExtrudeGeometry(t, { depth: 0.07, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(0.388, 0, 0);
     A('calef_ductos', g, 'plastic', { double: true }); }
-  A('calef_ductos', rbox(0.05, 0.04, 0.40, 0.012), 'plastic', { p: [0.42, 0.958, ZC] });
-  for (const z of VENTS.slice(0, 2)) A('calef_ductos', tube([[0.415, 0.965, z * 0.8], [0.398, 1.015, z], [0.385, 1.047, z]], 0.018), 'plastic');
+  A('calef_ductos', rbox(0.062, 0.012, 0.381, 0.005), 'plastic', { p: [0.423, 0.9385, 0.0145] });
+  const VL = [[0.421, 0.940, -0.1430], [0.419, 0.975, -0.1410], [0.408, 1.012, -0.1335], [0.388, 1.047, VENTS[0]]], VR = [[0.421, 0.940, 0.0880], [0.418, 0.988, 0.0860], [0.407, 1.022, 0.0660], [0.388, 1.047, VENTS[1]]];
+  for (const P of [VL, VR]) A('calef_ductos', tube(P, 0.0155), 'plastic');   // uno a cada lado de la radio
   // al extremo derecho: tubo rígido que sube por el costado derecho de la caja desde arriba de la salida a los pies (el dueño cree
   // que sale de la caja) y manguera corrugada que pasa sobre la caja del foco y sube por dentro del tablero (fotos y dueño)
-  A('calefactor', rbox(0.06, 0.05, 0.06, 0.01), 'plastic', { p: [0.445, 0.582, 0.17] });                           // boca baja del costado derecho
-  { const C0 = 0.444, pts = [[0.44, 0.585, 0.186], [0.441, 0.65, 0.204], [0.443, 0.75, 0.215], [0.446, 0.83, 0.211], [0.448, 0.872, 0.206]];
+  A('calefactor', rbox(0.06, 0.05, 0.06, 0.01), 'plastic', { p: [0.433, 0.582, 0.17] });                           // boca baja del costado derecho
+  { const C0 = 0.431, pts = [[0.4290, 0.585, 0.186], [0.4290, 0.65, 0.204], [0.4305, 0.75, 0.215], [0.4350, 0.83, 0.211], [0.4400, 0.872, 0.206]];
     A('calef_ductos', tube(pts.map(([x, y, z]) => [x - C0, y, z]), 0.029, false, 40), 'plastic', { p: [C0, 0, 0], s: [1.3, 1, 1] }); }
-  A('calef_ductos', tube([[0.447, 0.86, 0.206], [0.45, 0.895, 0.212], [0.455, 0.905, 0.235], [0.458, 0.905, 0.252]], 0.032, false, 16), 'plastic');   // codo de arriba
+  A('calef_ductos', tube([[0.438, 0.86, 0.206], [0.444, 0.895, 0.212], [0.453, 0.905, 0.235], [0.458, 0.905, 0.252]], 0.032, false, 16), 'plastic');   // codo de arriba
   const RV = [[0.457, 0.905, 0.25], [0.47, 0.895, 0.32], [0.503, 0.895, 0.40], [0.52, 0.925, 0.46], [0.53, 0.975, 0.52], [0.47, 1.02, 0.565], [0.40, 1.042, 0.585], [0.388, 1.047, 0.585]];
   corrugated('calef_ductos', RV, 0.03, 'rubber', 'dark');
   // al extremo izquierdo: ducto negro que sale del costado izquierdo, sobre el motor del ventilador, y sigue corrugado (dueño)
-  const L0 = V(0.447, 0.918, -0.16), L1 = V(0.472, 0.962, -0.25);
+  // pasa sobre la plancha de la columna, por detrás del tablero de instrumentos y sobre la bomba de freno
+  const L0 = V(0.447, 0.940, -0.150), L1 = V(0.474, 0.988, -0.225), LV = [L1, [0.495, 1.018, -0.325], [0.493, 1.048, -0.385], [0.467, 1.074, -0.425], [0.428, 1.078, -0.462], [0.390, 1.058, -0.503], [0.358, 1.040, -0.540], [0.338, 1.036, -0.566]];
   bar('calef_ductos', L0, L1, 0.065, 0.035, 'plastic');
-  corrugated('calef_ductos', [L1, [0.468, 0.988, -0.33], [0.44, 1.012, -0.45], [0.405, 1.036, -0.545], [0.389, 1.047, -0.585]], 0.026, 'rubber', 'dark');
+  corrugated('calef_ductos', LV, 0.026, 'rubber', 'dark');
   // desempañador: 2 ranuras largas y angostas en la base del parabrisas, una frente al conductor y otra frente al copiloto (dueño)
   const DEFZ = 0.34, DEFL = 0.30;
   for (const z of [-DEFZ, DEFZ]) {
-    A('calef_ductos', rbox(0.026, 0.006, DEFL + 0.016, 0.004), 'dark', { p: [0.548, 1.126, z] });
-    A('calef_ductos', rbox(0.012, 0.004, DEFL, 0.002), 'rubber', { p: [0.548, 1.1285, z] });
-    for (let k = 0; k < 2; k++) A('calef_ductos', rbox(0.014, 0.005, 0.004, 0.001), 'plastic', { p: [0.548, 1.129, z - 0.05 + k * 0.1] });
-    A('calef_ductos', rbox(0.024, 0.03, DEFL - 0.02, 0.008), 'plastic', { p: [0.549, 1.107, z] });           // boquilla bajo la ranura
+    A('calef_ductos', rbox(0.026, 0.006, DEFL + 0.016, 0.004), 'dark', { p: [0.530, 1.126, z] });
+    A('calef_ductos', rbox(0.012, 0.004, DEFL, 0.002), 'rubber', { p: [0.530, 1.1285, z] });
+    for (let k = 0; k < 2; k++) A('calef_ductos', rbox(0.014, 0.005, 0.004, 0.001), 'plastic', { p: [0.530, 1.129, z - 0.05 + k * 0.1] });
+    A('calef_ductos', rbox(0.024, 0.03, DEFL - 0.02, 0.008), 'plastic', { p: [0.531, 1.107, z] });           // boquilla bajo la ranura
   }
   // la del copiloto recibe el aire por un ducto que sube por delante de la caja (recorrido supuesto, no se ve)
-  const DR = [[0.582, 0.615, -0.045], [0.598, 0.66, -0.046], [0.6, 0.80, -0.046], [0.596, 0.93, -0.02], [0.585, 1.0, 0.10], [0.568, 1.06, 0.24], [0.553, 1.098, DEFZ]];
+  const DR = [[0.582, 0.615, -0.045], [0.598, 0.66, -0.046], [0.6, 0.80, -0.046], [0.596, 0.93, -0.02], [0.579, 0.996, 0.10], [0.547, 1.054, 0.24], [0.531, 1.096, DEFZ]];
   A('calef_ductos', tube(DR, 0.022, false, 70), 'plastic');
   // el del conductor, por el tubo blanco: sube de la boquilla baja, pasa frente al motor del ventilador y sigue en una manguera beige
-  const WT = [SP1.clone().add(V(0, -0.005, 0.005)), [0.556, 0.75, -0.16], [0.567, 0.835, -0.198], [0.575, 0.90, -0.226]];
+  const WT = [SP1.clone().add(V(0, -0.005, 0.005)), [0.562, 0.75, -0.16], [0.577, 0.835, -0.198], [0.585, 0.90, -0.226]];
   A('calef_tubo', tube(WT, 0.026, false, 40), 'white');
-  A('calef_tubo', tube([[0.572, 0.876, -0.216], [0.576, 0.906, -0.229]], 0.03, false, 4), 'white');               // campana del tubo
-  corrugated('calef_tubo', [[0.575, 0.90, -0.226], [0.574, 0.95, -0.255], [0.567, 1.02, -0.30], [0.556, 1.075, -0.335], [0.551, 1.098, -DEFZ]], 0.03, 'beige', 'beigeD', 0.016);
+  A('calef_tubo', tube([[0.582, 0.876, -0.216], [0.586, 0.906, -0.229]], 0.03, false, 4), 'white');               // campana del tubo
+  corrugated('calef_tubo', [[0.587, 0.90, -0.226], [0.592, 0.95, -0.256], [0.576, 1.018, -0.300], [0.5415, 1.069, -0.333], [0.5310, 1.095, -DEFZ]], 0.03, 'beige', 'beigeD', 0.016);
 
   // ════════ MANDOS (foto): salida del aire (4), recirculación/exterior, COOL–HOT y ventilador OFF–3 ════════
   const CM = V(0.369, 1.045, ZC - 0.012);
@@ -218,15 +227,22 @@ export function buildHeater(ctx, { hOut, wpIn }) {
   A('calef_mando', rbox(0.004, 0.022, 0.006, 0.001), 'white', { parent: fanKnob, p: [-0.011, 0.004, 0], ex: null });
   H.knobs = knobs; H.fanKnob = fanKnob; H.CM = CM;
   // cables: modo → palanca de las compuertas; recirculación → compuerta de la admisión; temperatura → llave de agua
-  for (const [dy, dz, to] of [[SL.mode, -0.05, V(0.432, 0.80, ZL - 0.012)], [SL.air, -0.03, V(0.596, 0.79, GB.z + 0.02)], [SL.temp, -0.01, V(VP.x + 0.02, VP.y + 0.02, VP.z + 0.03)]])
-    A('calef_mando', tube([V(CM.x + 0.01, CM.y + dy, CM.z + dz), V(CM.x + 0.05, CM.y - 0.05, CM.z + dz + 0.04), to.clone().add(V(-0.03, 0.06, 0)), to], 0.0025), 'dark');
+  // salen hacia adelante por sobre la radio y bajan por delante del repartidor de aire
+  for (const [dy, dz, via, to] of [[SL.mode, -0.05, [[0.430, 1.062, -0.104], [0.474, 1.010, -0.134], [0.482, 0.935, -0.138], [0.463, 0.872, -0.130], [0.440, 0.828, -0.098]], V(0.432, 0.80, ZL - 0.012)],
+    [SL.air, -0.03, [[0.440, 1.044, -0.060], [0.449, 1.052, 0.013], [0.487, 1.027, 0.070], [0.531, 0.985, 0.114], [0.569, 0.936, 0.154], [0.585, 0.880, 0.200]], V(0.596, 0.79, GB.z + 0.02)],
+    [SL.temp, -0.01, [[0.440, 1.024, -0.040], [0.493, 1.032, 0.008], [0.538, 0.999, 0.052], [0.574, 0.939, 0.068], [0.611, 0.877, 0.069], [0.617, 0.805, 0.069], [0.617, 0.732, 0.069], [0.609, 0.660, 0.066]], V(VP.x + 0.02, VP.y + 0.02, VP.z + 0.03)]])
+    A('calef_mando', tube([V(CM.x + 0.01, CM.y + dy, CM.z + dz), ...via, to], 0.0025, false, 60), 'dark');
 
   // ════════ MANGUERAS: agua caliente del múltiple de admisión → llave → radiador → vuelve a la bomba ════════
   const hin = V(XP, 0.44, PIN), hrt = V(XP, 0.44, POUT);
-  const HIN = [hOut, V(hOut.x + 0.05, hOut.y - 0.06, hOut.z + 0.07), V(-0.22, 0.30, 0.31), V(-0.02, 0.2, 0.31), V(0.12, 0.16, 0.27), V(0.27, 0.2, 0.2), V(0.35, 0.31, 0.15), V(hin.x - 0.01, 0.41, hin.z), hin];   // por la derecha del motor y por debajo del radiador
-  const HRT = [hrt, V(hrt.x - 0.02, 0.395, hrt.z), V(0.35, 0.3, 0.12), V(0.27, 0.18, 0.175), V(0.12, 0.14, 0.245), V(-0.02, 0.18, 0.29), V(-0.2, 0.278, 0.30), V(-0.262, 0.33, 0.2), V(-0.222, 0.38, 0.12), V(wpIn.x - 0.04, wpIn.y, wpIn.z + 0.006), wpIn];   // vuelve junto a la ida, por debajo del radiador, y llega por atrás al tubo de entrada de agua
-  A('calef_mangueras', tube(HIN, 0.009, false, 90), 'hose', { press: 'hin' });
-  A('calef_mangueras', tube(HRT, 0.009, false, 90), 'hose', { press: 'hout' });
+  // Dos mangueras de goma enteras (lámina 26 del catálogo): la de ida, de 1.370 mm, sale de la caja del termostato; la de vuelta, de 1.150,
+  // termina en un tubo de acero corto junto al motor, que sigue en otra manguera de 110 hasta la toma de agua. Las dos se van hacia adelante
+  // por el costado del copiloto, por fuera de la plancha del radiador (foto 6-16 del manual), y bajo el piso hasta la caja (tramo supuesto)
+  const HIN = [hOut, ...HOSE.ida, hin].map(P3), HRTa = [hrt, ...HOSE.vuelta].map(P3), HRTc = [HOSE.vuelta[HOSE.vuelta.length - 1], ...HOSE.tubo].map(P3), HRTd = [HOSE.tubo[HOSE.tubo.length - 1], ...HOSE.corta, wpIn].map(P3), HRT = [...HRTa, ...HRTc.slice(1), ...HRTd.slice(1)];
+  const ext = (Q, a = 0.010, b = 0.010) => { const n = Q.length, d0 = Q[0].clone().sub(Q[1]).normalize(), d1 = Q[n - 1].clone().sub(Q[n - 2]).normalize(); return [Q[0].clone().addScaledVector(d0, a), ...Q, Q[n - 1].clone().addScaledVector(d1, b)]; };   // la manguera abraza la punta del tubo
+  A('calef_mangueras', tube(ext(HIN), 0.0095, false, 190, 12), 'hose', { press: 'hin' });
+  A('calef_mangueras', tube(ext(HRTa), 0.0095, false, 170, 12), 'hose', { press: 'hout' }); A('calef_mangueras', tube(HRTc, 0.0068, false, 40, 12), 'steel', { press: 'hout' }); A('calef_mangueras', tube(ext(HRTd), 0.0095, false, 30, 12), 'hose', { press: 'hout' });
+  for (const [Q, e] of [[HIN, 0], [HIN, 1], [HRTa, 0], [HRTa, 1], [HRTd, 0], [HRTd, 1]]) { const n = Q.length, p = e ? Q[n - 1] : Q[0], q = e ? Q[n - 2] : Q[1], m = A('calef_mangueras', new THREE.TorusGeometry(0.0102, 0.0016, 6, 18), 'steel', { p: p.toArray() }); m.lookAt(p.clone().add(p.clone().sub(q))); }
 
   // ════════ FLUJOS ANIMADOS (aire y agua): partículas sobre recorridos ════════
   const curve = pts => new THREE.CatmullRomCurve3(pts.map(P3), false, 'catmullrom', 0.3);
@@ -238,17 +254,17 @@ export function buildHeater(ctx, { hOut, wpIn }) {
     recirc: curve([[0.25, 0.74, 0.42], [0.36, 0.74, 0.34], [0.46, 0.742, 0.27], [GB.x, GB.y, GB.z + 0.045], [GB.x, 0.722, GB.z]]),
     ducto: curve([[0.53, 0.70, GB.z], [0.522, 0.775, GB.z - 0.012], [0.505, 0.805, ZH + ZW + 0.012], [S.x, S.y, ZH + 0.05], [S.x + 0.03, S.y + 0.045, ZH], [S.x - 0.01, S.y + 0.062, ZH], [S.x - 0.055, S.y + 0.03, ZH], [S.x - 0.06, S.y - 0.03, ZH], throat]),
     nucleo: curve([throat, [0.44, 0.73, ZH], [0.465, 0.70, ZH], [0.48, 0.67, ZH], [0.477, 0.625, ZH], LCC]),
-    cara0: curve([...UP, [0.42, 0.955, -0.10], [0.405, 1.0, VENTS[0]], [0.388, 1.04, VENTS[0]], ...out(VENTS[0])]),
-    cara1: curve([...UP, [0.42, 0.955, 0.05], [0.405, 1.0, VENTS[1]], [0.388, 1.04, VENTS[1]], ...out(VENTS[1])]),
-    cara2: curve([...UP, [0.43, 0.925, -0.12], L0, L1, [0.468, 0.988, -0.33], [0.44, 1.012, -0.45], [0.405, 1.036, -0.545], [0.389, 1.047, -0.58], ...out(-0.585)]),
-    cara3: curve([throat, [0.424, 0.735, ZH + 0.05], [0.43, 0.68, ZH + ZW - 0.006], [0.437, 0.615, ZH + ZW - 0.006], [0.44, 0.588, 0.15], [0.44, 0.60, 0.19], [0.441, 0.65, 0.204], [0.443, 0.75, 0.215], [0.446, 0.83, 0.211], [0.45, 0.893, 0.21], ...RV.slice(0, -1), ...out(0.585)]),
+    cara0: curve([...UP, [0.421, 0.936, -0.10], ...VL.slice(1), ...out(VENTS[0])]),
+    cara1: curve([...UP, [0.421, 0.936, 0.05], ...VR.slice(1), ...out(VENTS[1])]),
+    cara2: curve([...UP, [0.43, 0.925, -0.12], L0, ...LV, [0.3095, 1.0395, -0.585], [0.200, 1.122, -0.585]]),
+    cara3: curve([throat, [0.424, 0.735, ZH + 0.05], [0.43, 0.68, ZH + ZW - 0.006], [0.432, 0.615, ZH + ZW - 0.006], [0.430, 0.588, 0.15], [0.429, 0.60, 0.19], [0.429, 0.65, 0.204], [0.431, 0.75, 0.215], [0.435, 0.83, 0.211], [0.445, 0.893, 0.21], ...RV.slice(0, -1), ...out(0.585)]),
     piesI: curve([LCC, [0.46, 0.55, ZH - 0.05], [0.45, 0.522, ZH - 0.09], [0.44, 0.515, ZH - 0.14], [0.40, 0.50, -0.25], [0.34, 0.49, -0.36]]),
     piesD: curve([LCC, [0.45, 0.55, ZH + 0.05], [0.445, 0.522, ZH + 0.09], [0.43, 0.515, ZH + 0.15], [0.38, 0.50, 0.28], [0.31, 0.49, 0.38]]),
     piesC: curve([LCC, [0.43, 0.55, ZH], [0.40, 0.522, ZH + 0.03], [0.36, 0.515, ZH + 0.04], [0.26, 0.50, ZH + 0.05]]),
-    vidrioI: curve([LCC, [0.52, 0.605, ZH - 0.06], [0.537, 0.615, -0.09], SP1, ...WT.slice(1), [0.574, 0.95, -0.255], [0.567, 1.02, -0.30], [0.556, 1.075, -0.335], [0.551, 1.1, -DEFZ], [0.546, 1.13, -DEFZ + 0.06], [0.47, 1.26, -DEFZ + 0.1]]),
-    vidrioI2: curve([[0.551, 1.1, -DEFZ], [0.546, 1.13, -DEFZ - 0.07], [0.47, 1.26, -DEFZ - 0.11]]),
-    vidrioD: curve([LCC, [0.55, 0.61, ZH - 0.04], ...DR, [0.546, 1.13, DEFZ - 0.06], [0.47, 1.26, DEFZ - 0.1]]),
-    vidrioD2: curve([DR[DR.length - 1], [0.546, 1.13, DEFZ + 0.07], [0.47, 1.26, DEFZ + 0.11]]),
+    vidrioI: curve([LCC, [0.52, 0.605, ZH - 0.06], [0.537, 0.615, -0.09], SP1, ...WT.slice(1), [0.593, 0.95, -0.255], [0.582, 1.02, -0.30], [0.550, 1.075, -0.335], [0.532, 1.1, -DEFZ], [0.530, 1.13, -DEFZ + 0.06], [0.47, 1.26, -DEFZ + 0.1]]),
+    vidrioI2: curve([[0.532, 1.1, -DEFZ], [0.530, 1.13, -DEFZ - 0.07], [0.47, 1.26, -DEFZ - 0.11]]),
+    vidrioD: curve([LCC, [0.55, 0.61, ZH - 0.04], ...DR, [0.530, 1.13, DEFZ - 0.06], [0.47, 1.26, DEFZ - 0.1]]),
+    vidrioD2: curve([DR[DR.length - 1], [0.530, 1.13, DEFZ + 0.07], [0.47, 1.26, DEFZ + 0.11]]),
   };
   const WATER = { ida: curve(HIN), rad: curve([hin, VP, [XP, 0.60, PIN], [XP, tankF.y - 0.03, PIN], [tankF.x, tankF.y, PIN], [0.42, 0.672, ZH + 0.04], [tankF.x, tankF.y, POUT], [XP, tankF.y - 0.03, POUT], [XP, 0.56, POUT], hrt]), vuelta: curve(HRT) };
 

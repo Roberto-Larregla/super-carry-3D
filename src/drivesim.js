@@ -8,13 +8,13 @@ import { vehMass, rrK } from './sussim.js';
 export const DK = {
   prim: [23, 35],                                                          // engranaje de mando (eje de entrada) → contraeje: 35/23 = 1,521
   pair: { 1: [15, 36], 2: [25, 32], 3: [31, 29], 5: [44, 23], R: [18, 41] },   // [contraeje, eje principal]
-  idler: 20,                                                               // piñón loco de marcha atrás (dientes supuestos: no cambia la relación)
+  idler: 33,                                                               // piñón loco de marcha atrás (lámina 32 del catálogo); no cambia la relación
   final: [8, 41],                                                          // piñón / corona: 41/8 = 5,125
   side: [10, 14],                                                          // satélite / planetario (supuestos)
   idle: MOTOR.idle, redline: MOTOR.redline, eta: 0.9,
   get mass() { return vehMass() * 1.1; },                                  // el furgón con el conductor y la carga (vista Suspensión), más un 10 % por la inercia de ruedas, cardán y caja
   rw: TIRES[0].c / (2 * Math.PI),                                          // radio de rodadura del 175/70 R13
-  travel: 0.014, gap: 0.0025, push: 0.0062,                                // collarín: recorrido total, luz en reposo y lo que hunde el diafragma para soltar (m, a escala del modelo)
+  travel: 0.0085, gap: 0.0015, push: 0.0038,                               // collarín: recorrido total, luz en reposo y lo que hunde el diafragma para soltar (m; valores típicos)
   cap: 115,                                                                // par que aguanta el embrague sano (N·m)
   pedalMM: 135,                                                            // recorrido del pedal (mm, aprox.)
 };
@@ -34,7 +34,7 @@ export const DFAILS = {
 
 // pedal (0 suelto … 1 a fondo) → cuánto avanza el collarín y cuánto levanta la prensa (0 apretada … 1 suelta)
 export function clutchLift(k, fail) {
-  const slack = fail === 'estirada' ? 0.45 : 0, gap = fail === 'juego0' ? -0.0026 : DK.gap;
+  const slack = fail === 'estirada' ? 0.45 : 0, gap = fail === 'juego0' ? -0.0016 : DK.gap;
   const travel = DK.travel * Math.max(0, k - slack);
   return { travel, gap, slack, lift: Math.min(1, Math.max(0, (travel - gap) / DK.push)), free: Math.min(1, slack + Math.max(0, gap) / DK.travel) };
 }

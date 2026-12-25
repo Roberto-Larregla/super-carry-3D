@@ -122,7 +122,7 @@ export function refrigeracion(root, eng) {
     const vent = r.vent > 4e-5, back = r.ret > 4e-5;
     flRes.style.opacity = vent || back ? 1 : 0.05; flRes._o = ((flRes._o || 0) + (back ? 30 : -30) * dt) % 90; flRes.setAttribute('stroke-dashoffset', flRes._o.toFixed(1));
     const ry = resY(clamp(r.res, 0, CK.resMax)); resLvl.setAttribute('y', ry.toFixed(1)); resLvl.setAttribute('height', Math.max(0, 328 - ry).toFixed(1));
-    ui.fanA += dt * 14 * clamp(r.wp / 1050, 0, 3);
+    ui.fanA += dt * 14 * clamp(r.wp / 810, 0, 3);
     blades.forEach((b, i) => b.setAttribute('ry', (6 + Math.abs(Math.sin(ui.fanA + i * 1.57)) * 18).toFixed(1)));
     imp.setAttribute('transform', `rotate(${(ui.fanA * 40 % 360).toFixed(0)} 138 226)`);
     const shroud = st.fail !== 'carenado';

@@ -220,7 +220,8 @@
 .rack-l { fill: none; stroke: #d2d5d8; stroke-width: 4; stroke-linecap: round; }
 .boot-l { fill: none; stroke: #313439; stroke-width: 8; stroke-dasharray: 2 2; stroke-linecap: butt; }
 .lever { fill: none; stroke: #73787f; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
-.frame-l { stroke: #7d848e; stroke-width: 6; opacity: .45; }
+.frame-p { fill: #7d848e; fill-opacity: .22; stroke: #7d848e; stroke-width: 1; stroke-opacity: .6; stroke-linejoin: round; }
+.frame-p.marco { fill-opacity: .4; }
 .axisline { stroke: var(--ink-3); stroke-dasharray: 3 4; }
 .divider { stroke: var(--line); }
 .bodymount { fill: #7d848e; }
@@ -232,6 +233,7 @@
 .frame { stroke: #7d848e; stroke-width: 8; }
 .hanger { fill: #7d848e; }
 .leaf { fill: none; stroke: #5f656e; stroke-width: 3; }
+.leaf.gruesa { stroke-width: 5; }
 .axletube { fill: #949aa2; stroke: var(--ink); }
 .ubolt { stroke: #4b5057; stroke-width: 2; }
 .shackle { stroke: #4b5057; stroke-width: 4; stroke-linecap: round; }

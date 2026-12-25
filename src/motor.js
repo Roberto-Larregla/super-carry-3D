@@ -24,9 +24,9 @@ export const BAR_PER_KG = 0.980665;
 export const kgcm2 = bar => bar / BAR_PER_KG;
 
 // correa en V: una sola correa mueve la bomba de agua (con el ventilador) y el alternador.
-// Radios de paso (m): alternador de 65 mm efectivos (manual secc. 10); cigüeñal y bomba, estimados (los del modelo 3D)
-export const PULLEY = { crank: 0.052, pump: 0.045, alt: 0.0325 };
-export const PUMP_K = PULLEY.crank / PULLEY.pump;    // ≈ 1,16 vueltas de la bomba por vuelta del cigüeñal
+// Radios de trabajo (m): alternador de 65 mm efectivos (manual secc. 10); cigüeñal y bomba, medidos en sus cortes a escala
+export const PULLEY = { crank: 0.053, pump: 0.059, alt: 0.0325 };
+export const PUMP_K = PULLEY.crank / PULLEY.pump;    // ≈ 0,90 vueltas de la bomba por vuelta del cigüeñal
 export const ALT_K = PULLEY.crank / PULLEY.alt;      // 1,6 vueltas del alternador por vuelta del cigüeñal
 // correa suelta: patina más con carga del motor, con muchas vueltas y con lo que pide el alternador (A)
 export const beltSlip = (load, rpm, altA = 0) => Math.min(0.65, Math.max(0, 0.05 + 0.15 * load + rpm / 40000 + 0.003 * altA));

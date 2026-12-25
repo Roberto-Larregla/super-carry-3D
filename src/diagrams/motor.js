@@ -1,4 +1,6 @@
-import { s, svg, t, callout, clamp, rad, pol, gear, h, range, seg, button, readout } from '../svgkit.js';
+import { s, svg, t, callout, rad, pol, gear, h, range, seg, button, readout } from '../svgkit.js';
+import { CAM_Y, PUMP, ALT, TBELT, TENS, beltPath, timingLoop } from '../geom.js';
+import { PULLEY, PUMP_K, ALT_K } from '../motor.js';
 
 const PHASES = [
   { k: 'ADM', n: 'Admisión', c: 'var(--ph-adm)', d: 'El pistón baja con la válvula de admisión abierta y aspira mezcla de aire y bencina desde el carburador.' },
@@ -14,11 +16,11 @@ const exLift = phi => lift(phi, 495, 240);
 const phaseOf = phi => Math.floor(((phi % 720) + 720) % 720 / 180);
 
 export function motor(root) {
-  let theta = 300, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speed = 120;
+  let theta = 300, laps = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speed = 120;
 
   // ═══ Figura 1: corte de un cilindro ═══
   const f1 = svg(400, 392, 'Corte de un cilindro del motor F10A con válvulas, balancines, pistón, biela y cigüeñal');
-  const C = { x: 200, y: 318 }, RC = 44, LR = 141;
+  const C = { x: 200, y: 318 }, RC = 44, LR = 147;
   // block y camisas de agua
   s('rect', { x: 138, y: 100, width: 124, height: 150, rx: 4, class: 'metal-iron' }, f1);
   s('rect', { x: 143, y: 106, width: 11, height: 96, rx: 3, class: 'water' }, f1);
@@ -118,32 +120,36 @@ export function motor(root) {
   t(f2, GX - 6, GY - 5, 'Cil.', 'lbl lbl-xs', 'end');
   const cursor = s('line', { y1: GY - 6, y2: GY + 4 * (RH + 2) + 2, class: 'cursor' }, f2);
 
-  // ═══ Figura 3: distribución y correa en V ═══
-  const f3 = svg(400, 262, 'Correa de distribución y correa del alternador');
-  const CS = { x: 110, y: 72, r: 40 }, KS = { x: 110, y: 214, r: 20 };
-  s('path', { d: `M70,72 A40,40 0 0 1 150,72 L140,144 L130,214 A20,20 0 0 1 90,214 Z`, class: 'belt-bg' }, f3);
-  const beltT = s('path', { d: `M70,72 A40,40 0 0 1 150,72 L140,144 L130,214 A20,20 0 0 1 90,214 Z`, class: 'belt-teeth', 'stroke-dasharray': '2.2 2.2' }, f3);
-  const camS = s('g', {}, f3); s('path', { d: gear(CS.x, CS.y, CS.r - 3, 32, 3), class: 'sprocket' }, camS); s('circle', { cx: CS.x, cy: CS.y, r: 7, class: 'axle' }, camS); s('path', { d: `M${CS.x},${CS.y - CS.r + 4} l-4,7 l8,0 Z`, class: 'mark' }, camS);
-  const crS = s('g', {}, f3); s('path', { d: gear(KS.x, KS.y, KS.r - 3, 16, 3), class: 'sprocket' }, crS); s('circle', { cx: KS.x, cy: KS.y, r: 5, class: 'axle' }, crS); s('path', { d: `M${KS.x},${KS.y - KS.r + 4} l-3,6 l6,0 Z`, class: 'mark' }, crS);
-  s('circle', { cx: 150, cy: 144, r: 10, class: 'idler' }, f3);
-  s('path', { d: `M${CS.x},${CS.y - CS.r - 10} l-4,-7 l8,0 Z`, class: 'mark-fixed' }, f3);
-  s('path', { d: `M${KS.x},${KS.y - KS.r - 9} l-3,-6 l6,0 Z`, class: 'mark-fixed' }, f3);
-  callout(f3, 80, 46, 14, 16, 'Polea del árbol de levas (doble de dientes)', 'start', 'lbl lbl-xs');
-  callout(f3, 158, 150, 168, 132, 'Tensor');
-  callout(f3, 96, 228, 14, 254, 'Piñón del cigüeñal');
-  callout(f3, 78, 140, 14, 120, 'Correa\ndentada\n88 × 19 mm');
-  const WP = { x: 300, y: 110, r: 20 }, CP = { x: 300, y: 212, r: 24 }, AL = { x: 364, y: 168, r: 13 };
-  const vbelt = 'M276,212 L280,110 A20,20 0 0 1 318,104 L372,158 A13,13 0 0 1 368,181 L320,226 A24,24 0 0 1 276,212 Z';
+  // ═══ Figura 3: distribución y correa en V, a escala y vistas desde la polea (la admisión queda a la izquierda) ═══
+  const f3 = svg(400, 272, 'Correa de distribución y correa del alternador, vistas desde la polea');
+  const KB = 560, at = (o, [y, z]) => ({ x: o.x - z * KB, y: o.y - y * KB });          // px por metro
+  const loop = (o, b, n = 200) => 'M' + Array.from({ length: n }, (_, i) => { const p = at(o, b.frame(i / n * b.len).p); return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join('L') + 'Z';
+  const O1 = { x: 112, y: 224 }, O2 = { x: 322, y: 224 };
+  const CS = { ...at(O1, [CAM_Y, 0]), r: TBELT.cam * KB }, KS = { ...O1, r: TBELT.crank * KB }, TN = at(O1, TENS);
+  const tb = timingLoop(), tbD = loop(O1, tb, 300), pitch = (tb.len / 88 * KB / 2).toFixed(3);
+  s('path', { d: tbD, class: 'belt-bg' }, f3);
+  const beltT = s('path', { d: tbD, class: 'belt-teeth', 'stroke-dasharray': `${pitch} ${pitch}` }, f3);
+  const camS = s('g', {}, f3); s('path', { d: gear(CS.x, CS.y, CS.r - 4, 40, 2.2), class: 'sprocket' }, camS); s('circle', { cx: CS.x, cy: CS.y, r: 7, class: 'axle' }, camS); s('path', { d: `M${CS.x},${CS.y - CS.r + 5} l-4,7 l8,0 Z`, class: 'mark' }, camS);
+  const crS = s('g', {}, f3); s('path', { d: gear(KS.x, KS.y, KS.r - 4, 20, 2.2), class: 'sprocket' }, crS); s('circle', { cx: KS.x, cy: KS.y, r: 4, class: 'axle' }, crS); s('path', { d: `M${KS.x},${KS.y - KS.r + 4} l-3,6 l6,0 Z`, class: 'mark' }, crS);
+  s('circle', { cx: TN.x, cy: TN.y, r: TBELT.tens * KB, class: 'idler' }, f3); s('circle', { cx: TN.x, cy: TN.y, r: 3, class: 'axle' }, f3);
+  s('path', { d: `M${CS.x},${CS.y - CS.r - 7} l-4,-7 l8,0 Z`, class: 'mark-fixed' }, f3);
+  s('path', { d: `M${KS.x},${KS.y - KS.r - 7} l-3,-6 l6,0 Z`, class: 'mark-fixed' }, f3);
+  callout(f3, CS.x - 22, CS.y - 18, 8, 22, 'Piñón del árbol de levas: 40 dientes', 'start', 'lbl lbl-xs');
+  callout(f3, TN.x - 12, TN.y, 8, 140, 'Tensor: empuja\nla correa por\nel lomo', 'start', 'lbl lbl-xs');
+  callout(f3, KS.x - 14, KS.y + 8, 8, 262, 'Piñón del cigüeñal: 20 dientes', 'start', 'lbl lbl-xs');
+  callout(f3, CS.x + 28, 160, 158, 124, 'Correa dentada\n88 × 19 mm', 'start', 'lbl lbl-xs');
+  const WP = { ...at(O2, PUMP), r: PULLEY.pump * KB }, CP = { ...O2, r: PULLEY.crank * KB }, AL = { ...at(O2, ALT), r: PULLEY.alt * KB };
+  const vbelt = loop(O2, beltPath([{ y: 0, z: 0, r: PULLEY.crank, s: 1 }, { y: PUMP[0], z: PUMP[1], r: PULLEY.pump, s: 1 }, { y: ALT[0], z: ALT[1], r: PULLEY.alt, s: 1 }]));
+  const fanG = s('g', {}, f3);
+  for (let a = 0; a < 360; a += 60) s('path', { d: `M${WP.x + 26},${WP.y - 6} L${WP.x + 76},${WP.y - 13} Q${WP.x + 80},${WP.y} ${WP.x + 76},${WP.y + 12} L${WP.x + 26},${WP.y + 7} Z`, class: 'fanblade', transform: `rotate(${a} ${WP.x} ${WP.y})` }, fanG);
   s('path', { d: vbelt, class: 'belt-bg' }, f3);
   const vbeltT = s('path', { d: vbelt, class: 'belt-v', 'stroke-dasharray': '6 6' }, f3);
-  const fanG = s('g', {}, f3);
-  for (let i = 0; i < 5; i++) s('path', { d: `M${WP.x},${WP.y} L${WP.x + 44},${WP.y - 9} Q${WP.x + 49},${WP.y} ${WP.x + 44},${WP.y + 9} Z`, class: 'fanblade', transform: `rotate(${i * 72} ${WP.x} ${WP.y})` }, fanG);
-  s('circle', { cx: WP.x, cy: WP.y, r: WP.r, class: 'pulley' }, f3); s('circle', { cx: CP.x, cy: CP.y, r: CP.r, class: 'pulley' }, f3); s('circle', { cx: AL.x, cy: AL.y, r: AL.r, class: 'pulley' }, f3);
-  const spokes = [WP, CP, AL].map(P => s('line', { x1: P.x, y1: P.y, x2: P.x, y2: P.y - P.r + 3, class: 'spoke' }, f3));
-  callout(f3, 300, 64, 300, 40, 'Bomba de agua + ventilador', 'middle', 'lbl lbl-xs');
-  callout(f3, 372, 178, 396, 238, 'Alternador', 'end', 'lbl lbl-xs');
-  callout(f3, 300, 236, 300, 254, 'Polea del cigüeñal', 'middle', 'lbl lbl-xs');
-  callout(f3, 278, 168, 262, 168, 'Correa en V', 'end', 'lbl lbl-xs');
+  for (const P of [WP, CP, AL]) s('circle', { cx: P.x, cy: P.y, r: P.r - 3, class: 'pulley' }, f3);
+  const spokes = [WP, CP, AL].map(P => s('line', { x1: P.x, y1: P.y, x2: P.x, y2: P.y - P.r + 6, class: 'spoke' }, f3));
+  callout(f3, WP.x + 6, WP.y - 20, 300, 62, 'Bomba de agua y ventilador', 'middle', 'lbl lbl-xs');
+  callout(f3, AL.x - 6, AL.y + 6, 180, 222, 'Alternador', 'middle', 'lbl lbl-xs');
+  callout(f3, CP.x + 10, CP.y + 16, 392, 268, 'Polea del cigüeñal', 'end', 'lbl lbl-xs');
+  callout(f3, 262, (AL.y + CP.y) / 2 + 27, 226, 262, 'Correa en V', 'middle', 'lbl lbl-xs');
 
   // ═══ Controles ═══
   const rd = readout();
@@ -160,11 +166,11 @@ export function motor(root) {
     rd,
     h('div', { class: 'controls' }, h('div', { class: 'ctl btnrow' }, btnPlay), spd, ang, stepBtns),
     h('figure', { class: 'fig' }, f2, h('figcaption', {}, 'Orden de encendido 1-3-4-2 (cilindro 1 al lado de la polea). Los pistones 1 y 4 suben y bajan juntos, igual que el 2 y el 3: hay una explosión cada 180°.')),
-    h('figure', { class: 'fig' }, f3, h('figcaption', {}, 'Izquierda: correa de distribución (la leva gira a la mitad del cigüeñal). Derecha: correa en V. La bomba de agua queda detrás de la correa dentada.')),
+    h('figure', { class: 'fig' }, f3, h('figcaption', {}, `Vistas desde la polea y a escala, con el motor derecho; en el furgón va acostado unos 50° hacia el lado del conductor. Izquierda: correa de distribución (el árbol de levas gira a la mitad del cigüeñal). Derecha: correa en V; por cada vuelta del cigüeñal, la bomba y el ventilador dan ${PUMP_K.toFixed(1).replace('.', ',')} y el alternador ${ALT_K.toFixed(1).replace('.', ',')}. El cuerpo de la bomba queda detrás de la correa dentada.`)),
   );
 
   function draw() {
-    const th = theta;
+    const th = theta, turn = theta + 720 * laps;   // vueltas seguidas: la bomba y el alternador no calzan cada 720°
     // cilindro 1 en la figura grande
     const phi = ((th - OFF[0]) % 720 + 720) % 720;
     const a = rad(phi);
@@ -213,10 +219,10 @@ export function motor(root) {
     // distribución
     camS.setAttribute('transform', `rotate(${((deg - 360) / 2).toFixed(2)} ${CS.x} ${CS.y})`);
     crS.setAttribute('transform', `rotate(${deg.toFixed(2)} ${KS.x} ${KS.y})`);
-    beltT.setAttribute('stroke-dashoffset', (-deg * Math.PI / 180 * KS.r).toFixed(2));
-    vbeltT.setAttribute('stroke-dashoffset', (-deg * Math.PI / 180 * CP.r).toFixed(2));
-    fanG.setAttribute('transform', `rotate(${(deg * 1.2).toFixed(1)} ${WP.x} ${WP.y})`);
-    [[WP, 1.2], [CP, 1], [AL, 2.2]].forEach(([Pp, k], i) => spokes[i].setAttribute('transform', `rotate(${(deg * k).toFixed(1)} ${Pp.x} ${Pp.y})`));
+    beltT.setAttribute('stroke-dashoffset', (rad(turn) * KS.r).toFixed(2));
+    vbeltT.setAttribute('stroke-dashoffset', (rad(turn) * CP.r).toFixed(2));
+    fanG.setAttribute('transform', `rotate(${(turn * PUMP_K).toFixed(1)} ${WP.x} ${WP.y})`);
+    [[WP, PUMP_K], [CP, 1], [AL, ALT_K]].forEach(([Pp, k], i) => spokes[i].setAttribute('transform', `rotate(${(turn * k).toFixed(1)} ${Pp.x} ${Pp.y})`));
     const aligned = Math.abs(deg - 360) < 4;
     // lectura
     const firing = [0, 1, 2, 3].find(i => { const ph = ((th - OFF[i]) % 720 + 720) % 720; return ph > 352 && ph < 400; });
@@ -228,7 +234,7 @@ export function motor(root) {
   return {
     tick(dt) {
       if (!playing) return;
-      theta = (theta + speed * dt) % 720;
+      theta += speed * dt; if (theta >= 720) { theta %= 720; laps++; }
       const kk = speed * dt / 720;
       [...pin, ...pex].forEach(q => q.u = (q.u + kk * 6) % 1);
       draw();

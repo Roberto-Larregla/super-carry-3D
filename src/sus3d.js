@@ -1,10 +1,14 @@
-// Vista Suspensión y dirección: bastidor, McPherson adelante (puntal con espiral, mangueta, bandeja, tirante y barra
-// estabilizadora), la dirección del manual (volante y columna, piñón y cremallera oblicua al lado del conductor, varilla,
-// palanca central y barras detrás del eje) y el puente trasero sobre paquetes de resortes por debajo, con sus
-// amortiguadores y topes. Todo se mueve: las ruedas siguen el camino, la carrocería sube, cabecea y se inclina, y el
-// volante gira la cadena completa. Las cotas que no da el manual son estimadas (ver datos).
+// Vista Suspensión y dirección: McPherson adelante (puntal con espiral, mangueta, bandeja, tirante y barra estabilizadora),
+// la dirección (volante y columna, junta de goma, piñón y cremallera oblicua al lado del conductor, varilla, palanca central sobre el marco
+// y barras detrás del eje) y el puente trasero sobre paquetes de resortes por debajo, con sus amortiguadores y topes. Puntos
+// y medidas: dibujos del manual (hojas 16-2 a 16-19 y 17-2 a 17-15); el bastidor va en frame3d.js. Todo se mueve: las ruedas
+// siguen el camino, la carrocería sube, cabecea y se inclina, y el volante gira la cadena completa.
 import * as THREE from 'three';
-import { WB, RW } from './geom.js';
+import { WB, RW, TF, COLUMN, STRUT } from './geom.js';
+import { slabOn, columnPlate } from './pedals3d.js';
+import { buildFrame, railAt, loft, plate, flank, fold } from './frame3d.js';
+import { hull } from './engine3d.js';
+import { LOAD_Y } from './floor3d.js';
 import { STEER, createSus, treadOf, TIRE, LOAD, VEH, ROADS, roadMarks, turnGeo, linkage as linkageAt, rackOf } from './sussim.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -31,103 +35,130 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   const SIM = createSus();
   const groups = { delantera: [], direccion: [], volante: [], trasera: [], rueda: [] };
 
-  // ════════ BASTIDOR: largueros, travesaño delantero, marco de la suspensión y travesaños de atrás ════════
-  // Atrás los largueros suben sobre el puente: deja lugar al recorrido del eje y a los topes de goma (manual, fig. 16-2).
-  const railShape = new THREE.Shape(); railShape.moveTo(-0.025, -0.05); railShape.lineTo(0.025, -0.05); railShape.lineTo(0.025, 0.05); railShape.lineTo(-0.025, 0.05); railShape.lineTo(-0.025, -0.05);
-  const railY = x => (x > -1.18 ? 0.33 : x < -1.45 ? 0.53 + (x + 1.45) * -0.006 : 0.33 + 0.2 * (0.5 - 0.5 * Math.cos(Math.PI * (-1.18 - x) / 0.27)));
-  for (const s of [1, -1]) {
-    const pts = []; for (let x = 0.62; x >= -2.36; x -= 0.06) pts.push(V(x, railY(x), s * 0.4));
-    A('bastidor', new THREE.ExtrudeGeometry(railShape, { steps: 90, extrudePath: new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1) }), 'steel');
-  }
-  // travesaño delantero: lleva los soportes de los tirantes y de la barra estabilizadora
-  A('bastidor', rbox(0.06, 0.06, 0.85, 0.01), 'steel', { p: [0.50, 0.30, 0] });
-  for (const s of [1, -1]) {
-    A('bastidor', rbox(0.05, 0.11, 0.012, 0.003), 'steel', { p: [0.50, 0.215, s * 0.17] });
-    A('bastidor', rbox(0.05, 0.11, 0.012, 0.003), 'steel', { p: [0.50, 0.215, s * 0.23] });
-    A('bastidor', rbox(0.1, 0.012, 0.05, 0.003), 'steel', { p: [0.46, 0.262, s * 0.26] });   // apoyo de la barra estabilizadora
-  }
-  // marco de la suspensión (manual: «marco de suspensión»): bajo el eje, con los pivotes de las bandejas y la palanca central
-  A('bastidor', rbox(0.07, 0.06, 0.86, 0.012), 'steel', { p: [0.0, 0.175, 0] });
-  for (const s of [1, -1]) {
-    A('bastidor', rbox(0.06, 0.14, 0.04, 0.008), 'steel', { p: [0.0, 0.255, s * 0.41] });                  // al larguero
-    for (const dx of [-0.032, 0.032]) A('bastidor', rbox(0.006, 0.07, 0.06, 0.002), 'steel', { p: [dx, 0.16, s * 0.24] });   // horquilla del pivote de la bandeja
-  }
-  A('bastidor', rbox(0.15, 0.014, 0.08, 0.004), 'steel', { p: [0.07, 0.206, 0] });                         // brazo de la palanca central
-  for (const [x, y] of [[-0.96, 0.33], [-1.52, railY(-1.52)], [-2.3, railY(-2.3)]]) A('bastidor', rbox(0.06, 0.07, 0.78, 0.01), 'steel', { p: [x, y, 0] });
+  // formas de esta vista
+  const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);     // perfil [radio, alto] girado en torno a y
+  const ring = (ro, ri, w, seg = 26) => {                                    // anillo de ancho w a lo largo de z
+    const sh = new THREE.Shape(); sh.absarc(0, 0, ro, 0, Math.PI * 2, false); const h = new THREE.Path(); h.absarc(0, 0, ri, 0, Math.PI * 2, true); sh.holes.push(h);
+    return new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: seg / 2 }).translate(0, 0, -w / 2);
+  };
+  const bellows = (r0, r1, n) => { const p = [[0.004, 0], [r0, 0]]; for (let k = 0; k < n; k++) p.push([r1, (k + 0.35) / n], [r1, (k + 0.65) / n], [r0, (k + 1) / n]); p.push([0.004, 1]); return lathe(p, 22).rotateX(Math.PI / 2); };   // fuelle de largo 1 a lo largo de z
+  // espiral con las puntas cerradas y planas: n vueltas, largo L entre centros del alambre
+  const coilGeo = (r, L, n, wire) => {
+    const e = 0.75, rise = wire * 2.1, f = t => { const a = t * n, w = n - 2 * e; return a < e ? rise * a / e * 0.5 : a > n - e ? L - rise * (n - a) / e * 0.5 : rise * 0.5 + (L - rise) * (a - e) / w; };
+    class H extends THREE.Curve { getPoint(t, o = new THREE.Vector3()) { const a = t * n * Math.PI * 2; return o.set(Math.cos(a) * r, f(t), Math.sin(a) * r); } }
+    return new THREE.TubeGeometry(new H(), Math.ceil(n * 30), wire / 2, 8, false);
+  };
+  const hexY = (r, h) => cylY(r, h, 6), rotAbout = (v, axis, a) => v.clone().applyAxisAngle(axis, a);
+
+  // ════════ BASTIDOR (frame3d.js) ════════
+  buildFrame((part, geo, kind, o) => A(part, geo, kind, o), { rbox, cylX, cylY, cylZ, tube });
 
   // ════════ ADELANTE: McPherson (manual secc. 16) ════════
-  // Eje del pivote: de la rótula de la bandeja al apoyo de arriba del puntal (bajo el asiento). Avance 5° y pivote ≈ 10°.
+  // El pivote va de la rótula de la bandeja al apoyo de arriba del puntal, bajo el asiento: avance 5,8° e inclinación 11,7°. El
+  // puntal no va por esa línea: su eje pasa por el mismo apoyo, pero abajo entra en la mangueta más hacia el centro.
+  const PT = { C: [0, RW, TF / 2], B: [-0.005, 0.220, 0.546], T: STRUT.T, S: STRUT.S, PI: [0.033, 0.2455, 0.148], TB: [0.500, 0.318, 0.195],
+    L: [0.009, 0.232, 0.416], bar: [0.145, 0.273, 0.280], tie: [STEER.K[0] - STEER.ra * Math.cos(STEER.alpha), STEER.y.tieOut, STEER.K[1] - STEER.ra * Math.sin(STEER.alpha)] };
+  const ST = { lo: 0.1125, up: 0.0605, wire: 0.011, r: 0.0398, n: 7.2 };     // espiral: asiento de abajo (desde S) y de arriba (desde el apoyo), alambre, radio medio y vueltas
   const FR = {};
   root.updateMatrixWorld(true);
   for (const s of [-1, 1]) {
-    const i = s < 0 ? 0 : 1;
-    const C0 = V(0, RW, s * 0.605), B0 = V(-0.010, 0.135, s * 0.565), T = V(-0.068, 0.800, s * 0.448), PI = V(0.0, 0.165, s * 0.24);
-    const d0 = T.clone().sub(B0).normalize(), Lax = T.distanceTo(B0);
-    const ax = t => B0.clone().addScaledVector(d0, t);                       // punto del eje a t m de la rótula
+    const i = s < 0 ? 0 : 1, at = p => V(p[0], p[1], s * p[2]);
+    const C0 = at(PT.C), B0 = at(PT.B), T = at(PT.T), S0 = at(PT.S), PI = at(PT.PI), TBk = at(PT.TB), H0 = at(PT.L), A0 = at(PT.tie);
+    const d0 = T.clone().sub(B0).normalize(), ds = T.clone().sub(S0).normalize(), Lax = T.distanceTo(B0), s0 = S0.clone().sub(B0), hinge = TBk.clone().sub(PI).normalize();
     const cg = grp(root, B0.toArray());                                       // la mangueta y todo lo que va con ella (rueda, disco, caliper)
-    const L = p => V(p[0] - B0.x, p[1] - B0.y, p[2] - B0.z);
+    const L = p => V(p[0] - B0.x, p[1] - B0.y, s * p[2] - B0.z);               // punto de reposo (con |z|) al marco de la mangueta
     // la rueda, el disco y el caliper pasan a colgar de la mangueta
     const wheelG = wheels[i === 0 ? 1 : 0].parent;                             // en van3d: [der., izq., tras. der., tras. izq.]
     const corner = BR.corners.f.find(c => c.s === s);
     for (const o of [wheelG, corner.rot, corner.cal]) cg.attach(o);
-    // mangueta: cuerpo de fundición del pivote al puntal, maza, brazo de dirección y rótula
-    const K = (geo, kind, p, o = {}) => A('mangueta', geo, kind, { parent: cg, p: L(p).toArray(), ...o });
-    A('mangueta', tube([L([-0.012, 0.15, s * 0.556]), L([-0.016, 0.22, s * 0.552]), L([-0.024, 0.30, s * 0.54]), L([-0.03, 0.37, s * 0.528])], 0.021, false, 20), 'iron', { parent: cg });
-    K(cylZ(0.042, 0.03, 24), 'iron', [0, RW, s * 0.552]);                     // asiento de la maza
-    K(cylZ(0.024, 0.05, 16), 'machined', [0, RW, s * 0.575]);                  // mangón
-    A('mangueta', tube([L([-0.018, 0.20, s * 0.552]), L([-0.08, 0.20, s * 0.545]), L([-0.144, 0.20, s * 0.533])], 0.012, false, 12), 'iron', { parent: cg });   // brazo de la dirección (hacia atrás)
-    K(cylY(0.016, 0.03, 14), 'iron', [-0.144, 0.20, s * 0.533]);
-    K(new THREE.SphereGeometry(0.022, 14, 10), 'iron', B0.toArray());          // rótula
-    K(cylY(0.024, 0.02, 14, 0.016), 'rubber', [B0.x, B0.y + 0.022, B0.z]);     // guardapolvo
-    K(cylY(0.011, 0.02, 6), 'steel', [B0.x, B0.y - 0.026, B0.z]);              // tuerca almenada
-    // puntal: el cuerpo del amortiguador va apernado a la mangueta (se mueve con la rueda)
-    const tubeG = grp(cg, [0, 0, 0]); tubeG.quaternion.setFromUnitVectors(Yv, d0);
+    // ——— mangueta de fundición: plato de la maza, brazo hacia adentro con el ojo de la rótula, abrazadera del puntal y brazo de la dirección ———
+    const K = (geo, kind, p, o = {}) => A('mangueta', geo, kind, { parent: cg, p: p ? L(p).toArray() : undefined, ...o });
+    K(cylZ(0.045, 0.010, 30), 'iron', [0, RW, 0.5705]);
+    K(cylZ(0.0370, 0.030, 28), 'machined', [0, RW, 0.5905]);                    // maza, con sus rodamientos adentro
+    { const pl = flank([[-0.0200, 0.3220], [0.0300, 0.3570], [0.0460, 0.3600], [0.0600, 0.3515], [0.0610, 0.3390], [0.0480, 0.3240], [0.0430, 0.3000], [0.0500, 0.2810], [0.0680, 0.2690], [0.0885, 0.2620], [0.0910, 0.2500], [0.0830, 0.2400], [0.0620, 0.2420], [0.0200, 0.2400], [-0.0100, 0.2460]], 0.5525, 0.5735); pl.scale(1, 1, s); pl.translate(-B0.x, -B0.y, -B0.z); K(pl, 'iron', null, { double: true }); }   // orejas del caliper
+    K(loft([[0.562, 0.026, 0.262, 0.302], [0.548, 0.028, 0.256, 0.292], [0.530, 0.030, 0.254, 0.284], [0.512, 0.031, 0.254, 0.292], [0.500, 0.030, 0.255, 0.302]].map(([z, w, lo, hi]) => {
+      const x = -0.004 - (0.562 - z) * 0.12, c = 0.007; return (s > 0 ? q => q : q => q.reverse())([[x - w, lo + c], [x - w, hi - c], [x - w + c, hi], [x + w - c, hi], [x + w, hi - c], [x + w, lo + c], [x + w - c, lo], [x - w + c, lo]]).map(([a, b]) => L([a, b, z]).toArray()); })), 'iron', null, { double: true });
+    K(cylY(0.0185, 0.022, 20), 'iron', [B0.x, 0.2515, PT.B[2]]);              // ojo donde entra el perno de la rótula
+    K(hexY(0.0115, 0.010), 'steel', [B0.x, 0.2875, PT.B[2]]);                  // tuerca almenada
+    { // brazo de la dirección: sale hacia atrás y adentro; el terminal entra por abajo
+      const e = PT.tie, y = 0.2585, w = [[-0.018, 0.507, 0.052, 0.006], [-0.046, 0.506, 0.044, 0.006], [-0.078, 0.513, 0.032, 0.003], [-0.104, 0.5195, 0.024, 0], [e[0], e[2], 0.022, 0]];   // pasa sobre los pernos del tirante
+      K(loft(w.map(([x, z, b, d]) => [[z - b / 2, y - 0.0075], [z - b / 2, y + 0.0075], [z + b / 2, y + 0.0075], [z + b / 2, y - 0.0075]].map(([zz, yy]) => L([x, yy + d, zz]).toArray()))), 'iron', null, { double: true });
+      K(cylY(0.0145, 0.018, 18), 'iron', [e[0], y, e[2]]); K(hexY(0.0095, 0.009), 'steel', [e[0], y + 0.0135, e[2]]); }
+    // ——— puntal: el tubo va metido en la abrazadera de la mangueta y se mueve con la rueda ———
+    const tubeG = grp(cg, s0.toArray()); tubeG.quaternion.setFromUnitVectors(Yv, ds);
     const TB = (geo, kind, t, o = {}) => A('susp_del', geo, kind, { parent: tubeG, p: [0, t, 0], ...o });
-    TB(cylY(0.025, 0.29, 20), 'dark', 0.145 + 0.145, { cut: 'xray' });        // cuerpo (0,145–0,435)
-    TB(cylY(0.0255, 0.012, 20), 'steel', 0.437);                               // sello de arriba
-    TB(cylY(0.068, 0.006, 28), 'steel', 0.40);                                 // platillo de abajo del espiral
-    TB(cylY(0.022, 0.18, 16), 'oil', 0.25, { op: 0.75 });                     // aceite (se ve en corte)
-    for (const t of [0.19, 0.25]) TB(rbox(0.03, 0.016, 0.06, 0.004), 'iron', t, { r: [0, 0, 0] });   // orejas de la abrazadera con sus 2 pernos
-    for (const t of [0.19, 0.25]) TB(cylX(0.006, 0.08, 8), 'chrome', t);
-    // vástago, apoyo de arriba, platillo superior, tope de goma y fuelle: cuelgan del apoyo (carrocería)
+    A('mangueta', cylY(0.0305, 0.048, 24), 'iron', { parent: tubeG, p: [0, 0.007, 0] });                                                          // abrazadera
+    A('mangueta', rbox(0.046, 0.034, 0.024, 0.004), 'iron', { parent: tubeG, p: [0, 0.000, -s * 0.030] });                                            // sus orejas, partidas
+    A('mangueta', cylX(0.0052, 0.070, 10), 'chrome', { parent: tubeG, p: [0, 0.000, -s * 0.0295] }); A('mangueta', cylX(0.0095, 0.008, 6), 'steel', { parent: tubeG, p: [0.029, 0.000, -s * 0.0295] });
+    A('mangueta', cylX(0.0095, 0.009, 6), 'steel', { parent: tubeG, p: [-0.0295, 0.000, -s * 0.0295] });
+    TB(rbox(0.026, 0.030, 0.004, 0.0015), 'steel', 0.042, { p: [0.026, 0.040, 0] }); TB(cylZ(0.0075, 0.008, 6), 'chrome', 0, { p: [0.029, 0.036, s * 0.005] });   // lengüeta con el perno que lo ubica
+    TB(cylY(0.0225, 0.284, 26), 'dark', 0.1230, { cut: 'xray' });              // cuerpo del amortiguador
+    TB(cylY(0.0238, 0.011, 26), 'steel', 0.2605);                              // tuerca del sello
+    TB(lathe([[0.0228, 0.128], [0.0295, 0.119], [0.0335, 0.1075], [0.0465, 0.1045], [0.0492, 0.110], [0.0470, 0.1115], [0.0350, 0.1080]], 30), 'steel', 0, { double: true });   // platillo de abajo del espiral
+    TB(cylY(0.0195, 0.150, 18), 'oil', 0.075, { op: 0.75 });                   // aceite (se ve en corte)
+    // soporte del flexible del freno: dos orejas soldadas al tubo, hacia adentro, y una cara con una ranura abierta hacia atrás, donde entra el terminal y lo traba el anillo E (hoja 16-8)
+    for (const y of [0.0690, 0.0990]) TB(rbox(0.0400, 0.0028, 0.0330, 0.001), 'steel', 0, { p: [-0.0170, y, -s * 0.0365] });
+    TB(flank([[0.0030, 0.0676], [0.0030, 0.1004], [-0.0370, 0.1004], [-0.0370, 0.0898], [-0.0260, 0.0898], [-0.0219, 0.0881], [-0.0202, 0.0840], [-0.0219, 0.0799], [-0.0260, 0.0782], [-0.0370, 0.0782], [-0.0370, 0.0676]], -s * 0.0530, -s * 0.0502), 'steel', 0);
+    // ——— apoyo de arriba: chapa con tres pernos bajo la torre, cono de goma y copa con la tuerca del vástago (la pieza redonda que se ve bajo el asiento) ———
+    const mount = grp(root, T.toArray()); mount.quaternion.setFromUnitVectors(Yv, ds);
+    const MT = (geo, kind, o = {}) => A('susp_del', geo, kind, { parent: mount, ...o });
+    MT(lathe([[0.0465, 0.010], [0.0525, 0.0005], [0.0760, -0.0035], [0.0760, -0.0065], [0.0510, -0.0030], [0.0445, 0.006]], 34), 'steel', { double: true });
+    MT(lathe([[0.0175, 0.024], [0.0310, 0.024], [0.0355, 0.014], [0.0460, 0.006], [0.0470, -0.004], [0.0300, -0.012], [0.0175, -0.012]], 34), 'rubber', { double: true });
+    MT(lathe([[0.0175, -0.013], [0.0175, 0.025], [0.0225, 0.0265]], 26), 'steel', { double: true });
+    for (const [x, z] of [[-0.055, -0.0285], [0.051, -0.0325], [-0.006, 0.0555]]) { MT(cylY(0.004, 0.026, 10), 'steel', { p: [x, 0.008, s * z] }); MT(hexY(0.0085, 0.008), 'chrome', { p: [x, 0.0075, s * z] }); }
+    // vástago, tuerca, tope de goma, platillo de arriba y guardapolvo: siguen la inclinación del puntal
     const top = grp(root, T.toArray());
-    const TP = (geo, kind, y, o = {}) => A('susp_del', geo, kind, { parent: top, p: [0, -y, 0], ...o });
-    TP(cylY(0.048, 0.022, 24), 'rubber', 0.012);                               // goma del apoyo (lo que se ve bajo el asiento)
-    TP(cylY(0.06, 0.006, 24), 'steel', 0.0);
-    TP(cylY(0.009, 0.03, 8), 'machined', -0.012);                              // tuerca del vástago
-    TP(cylY(0.066, 0.006, 28), 'steel', 0.065);                                // platillo de arriba del espiral
-    TP(cylY(0.022, 0.05, 16, 0.016), 'rubber', 0.11);                          // tope de goma
-    const rod = D('susp_del', cylY(0.0105, 0.34, 12).translate(0, -0.17, 0), 'chrome', { parent: top, p: [0, -0.012, 0] });
-    D('susp_del', cylY(0.021, 0.012, 16), 'machined', { parent: top, p: [0, -0.345, 0] });   // pistón con sus válvulas (en corte)
-    const boot = D('susp_del', cylY(0.028, 1, 18).translate(0, -0.5, 0), 'rubber', { parent: top, p: [0, -0.13, 0], op: 0.92 });
-    const coil = D('susp_del', helix(0.056, 0.215, 6, 0.0085).translate(0, 0.1075, 0), 'spring', { p: [0, 0, 0] });
-    // bandeja: brazo inferior de la rótula al marco, con su buje
-    const arm = D('bandeja', unitZ(rbox(0.05, 0.032, 1, 0.01)), 'steel', {});
-    A('bandeja', cylX(0.026, 0.05, 18), 'rubber', { p: PI.toArray() });
-    A('bandeja', cylX(0.008, 0.1, 8), 'chrome', { p: PI.toArray() });
-    // tirante: de la bandeja hacia adelante y adentro, al soporte del travesaño (bujes de goma a cada lado)
-    const TBk = V(0.50, 0.175, s * 0.20);
-    const trod = D('tirante', unitZ(cylZ(0.011, 1, 12)), 'steel', {});
-    for (const dx of [-0.028, 0.028]) A('tirante', cylZ(0.024, 0.016, 16), 'rubber', { p: [TBk.x + dx, TBk.y, TBk.z], r: [0, Math.atan2(0.25, 0.5) * -s + Math.PI / 2, 0] });
-    A('tirante', cylX(0.012, 0.012, 6), 'steel', { p: [TBk.x + 0.05, TBk.y, TBk.z] });
-    const tnut = D('tirante', new THREE.SphereGeometry(0.016, 10, 8), 'steel', {});
-    // barra estabilizadora: brazo hacia atrás hasta la bandeja (buje, golilla y tuerca)
-    const SB = V(0.43, 0.235, s * 0.35);
-    const sarm = D('estabilizadora', unitZ(cylZ(0.0095, 1, 12)), 'bar', {});
-    const sdrop = D('estabilizadora', unitZ(cylZ(0.0095, 1, 10)), 'bar', {});
-    const sbush = D('estabilizadora', cylY(0.02, 0.04, 14), 'rubber', {});
-    A('estabilizadora', new THREE.SphereGeometry(0.0095, 10, 8), 'bar', { p: SB.toArray() });
-    FR[s] = { s, i, C0, B0, T, PI, d0, Lax, ax, cg, tubeG, top, rod, boot, coil, arm, trod, tnut, TBk, sarm, sdrop, sbush, SB, wheelG, corner };
-    groups.delantera.push(cg, top);
+    const TP = (geo, kind, y = 0, o = {}) => A('susp_del', geo, kind, { parent: top, p: [0, y, 0], ...o });
+    TP(cylY(0.0160, 0.003, 20), 'steel', -0.0095); TP(hexY(0.0112, 0.011), 'machined', -0.0025); TP(cylY(0.0062, 0.026, 12), 'machined', 0.004);
+    TP(lathe([[0.0105, -0.0125], [0.0300, -0.0130], [0.0335, -0.0175], [0.0345, -0.0500], [0.0450, -0.0530], [0.0485, -0.0560], [0.0485, -0.0640]], 32), 'steel', 0, { double: true });   // platillo de arriba del espiral
+    const stopF = D('susp_del', lathe([[0.0105, -0.014], [0.0215, -0.014], [0.0215, -0.033], [0.0180, -0.0365], [0.0215, -0.040], [0.0205, -0.054], [0.0150, -0.0575], [0.0105, -0.0575]], 24), 'rubber', { parent: top, double: true });   // tope de goma
+    TP(lathe([[0.0340, -0.0490], [0.0322, -0.0600], [0.0312, -0.1640]], 26), 'plastic', 0, { double: true, cut: 'xray' });   // guardapolvo
+    const rod = D('susp_del', cylY(0.0100, 0.31, 14).translate(0, -0.165, 0), 'chrome', { parent: top });
+    D('susp_del', cylY(0.0190, 0.014, 18), 'machined', { parent: top, p: [0, -0.315, 0] });   // pistón con sus válvulas (en corte)
+    const coilL = T.distanceTo(S0) - ST.lo - ST.up, coil = D('susp_del', coilGeo(ST.r, coilL, ST.n, ST.wire), 'spring', {});
+    // ——— bandeja de chapa: gira en su buje y en los bujes del tirante, que va apernado a ella (los dos se mueven como una pieza) ———
+    const armG = ctx.group('bandeja', root, PI.toArray(), EX.bandeja);
+    const Q = (part, geo, kind, p, o = {}) => A(part, geo, kind, { parent: armG, ex: null, p: p ? [p[0] - PI.x, p[1] - PI.y, s * p[2] - PI.z] : undefined, ...o });
+    { const sec = [[0.166, 0.013, 0.053, 0.2345, 0.2615], [0.200, 0.007, 0.052, 0.2285, 0.2620], [0.260, -0.004, 0.051, 0.2215, 0.2570], [0.330, -0.018, 0.050, 0.2140, 0.2475], [0.400, -0.033, 0.048, 0.2070, 0.2370], [0.460, -0.046, 0.044, 0.2010, 0.2295], [0.500, -0.044, 0.038, 0.1985, 0.2275], [0.522, -0.034, 0.028, 0.2000, 0.2275]], t = 0.0035;
+      const G = loft(sec.map(([z, a, b, lo, hi]) => { const P = [[a, lo], [a, hi - 0.006], [a + 0.006, hi], [b - 0.006, hi], [b, hi - 0.006], [b, lo], [b - t, lo], [b - t, hi - 0.007], [b - 0.007, hi - t], [a + 0.007, hi - t], [a + t, hi - 0.007], [a + t, lo]]; return (s > 0 ? P : P.reverse()).map(([x, y]) => [x - PI.x, y - PI.y, s * z - PI.z]); }));
+      A('bandeja', G, 'steel', { parent: armG, ex: null, double: true }); }
+    Q('bandeja', cylX(0.0185, 0.046, 24), 'steel', PT.PI); Q('bandeja', cylX(0.0136, 0.053, 20), 'rubber', PT.PI);
+    A('bandeja', cylX(0.0052, 0.100, 10), 'chrome', { p: [PI.x + 0.0005, PI.y, PI.z] }); for (const x of [0.0495, -0.0435]) A('bandeja', cylX(0.0088, 0.007, 6), 'chrome', { p: [PI.x + x, PI.y, PI.z] });
+    Q('bandeja', lathe([[0.004, -0.0205], [0.0180, -0.0195], [0.0225, -0.0120], [0.0232, 0.0060], [0.0190, 0.0120], [0.0120, 0.0130]], 26), 'iron', PT.B);      // caja de la rótula
+    Q('bandeja', lathe([[0.0225, 0.0100], [0.0235, 0.0140], [0.0170, 0.0200], [0.0105, 0.0215]], 22), 'rubber', PT.B);                                        // guardapolvo
+    Q('bandeja', cylY(0.0095, 0.050, 14), 'machined', [PT.B[0], 0.243, PT.B[2]]);                                                                             // perno de la rótula
+    for (const p of [[0.021, 0.465], [-0.040, 0.489]]) Q('bandeja', rbox(0.030, 0.006, 0.030, 0.002), 'steel', [p[0], 0.2245, p[1]]);                                  // refuerzo bajo los pernos
+    // tirante: punta de atrás aplastada con dos pernos sobre la bandeja; adelante, bujes de goma y platillos a cada lado del soporte
+    { const b1 = [0.021, 0.465], b2 = [-0.040, 0.489], y = 0.2335, dir = V(b1[0] - b2[0], 0, b1[1] - b2[1]).normalize(), yaw = -Math.atan2(dir.z * s, dir.x);
+      Q('tirante', rbox(0.100, 0.008, 0.030, 0.003), 'steel', [(b1[0] + b2[0]) / 2 + 0.006, y, (b1[1] + b2[1]) / 2 - 0.002], { r: [0, yaw, 0] });
+      for (const p of [b1, b2]) { Q('tirante', hexY(0.0095, 0.005), 'chrome', [p[0], y + 0.0065, p[1]]); Q('tirante', cylY(0.005, 0.032, 10), 'chrome', [p[0], y - 0.008, p[1]]); Q('tirante', hexY(0.0095, 0.009), 'chrome', [p[0], y - 0.0165, p[1]]); }
+      const a0 = V(0.050, y + 0.001, s * 0.4545), e = TBk.clone().sub(a0).normalize(), a1 = a0.clone().lerp(TBk, 0.12), P = q => q.clone().sub(PI).toArray();
+      A('tirante', tube([P(V(0.012, y, s * 0.470)), P(a0), P(a1), P(TBk.clone().addScaledVector(e, -0.045)), P(TBk.clone().addScaledVector(e, 0.045))], 0.009, false, 48), 'steel', { parent: armG, ex: null });
+      const bush = grp(root, TBk.toArray()); bush.quaternion.setFromUnitVectors(Zv, e);
+      for (const q of [-1, 1]) { A('tirante', lathe([[0.009, 0.003], [0.0205, 0.003], [0.0225, 0.010], [0.0195, 0.019], [0.009, 0.019]], 22).rotateX(Math.PI / 2 * q), 'rubber', { parent: bush }); A('tirante', lathe([[0.0085, 0.0205], [0.0190, 0.0205], [0.0235, 0.0160], [0.0245, 0.0165], [0.0195, 0.0225], [0.0085, 0.0225]], 22).rotateX(Math.PI / 2 * q), 'steel', { parent: bush, double: true }); }
+      A('tirante', cylZ(0.0125, 0.011, 6), 'steel', { parent: bush, p: [0, 0, 0.029] }); }
+    // ——— barra estabilizadora: su punta va a la bandeja con un perno largo, bujes y golillas ———
+    const armB = grp(root, at(PT.bar).toArray()), E0 = V(PT.L[0] - PT.bar[0], -0.0095, s * (PT.L[2] - PT.bar[2]));
+    A('estabilizadora', tube([[0, 0, -s * 0.030], [0, 0, 0], [-0.020, -0.001, s * 0.020], [E0.x * 0.55, E0.y * 0.5, E0.z * 0.56], [E0.x + 0.009, E0.y, E0.z - s * 0.009]], 0.007, false, 30), 'bar', { parent: armB, ex: null });
+    A('estabilizadora', cylY(0.0150, 0.007, 20), 'bar', { parent: armB, p: E0.toArray(), ex: null });
+    const link = grp(root);
+    for (const [y, r, h, k] of [[0.0505, 0.0085, 0.006, 'chrome'], [0.0465, 0.0145, 0.002, 'steel'], [0.0405, 0.0130, 0.010, 'rubber'], [0.0165, 0.0140, 0.022, 'rubber'], [0.0045, 0.0145, 0.002, 'steel'], [0.0215, 0.0042, 0.062, 'chrome'], [-0.0075, 0.0085, 0.008, 'chrome']]) A('estabilizadora', cylY(r, h, k === 'chrome' && r > 0.005 ? 6 : 18), k, { parent: link, p: [0, y, 0], ex: null });
+    FR[s] = { s, i, C0, B0, T, PI, d0, ds, s0, sB: s0.dot(ds), sQ: s0.lengthSq(), hinge, Lax, cg, tubeG, top, mount, rod, coil, coilL, armG, H0, A0, armB, E0, link, stop: stopF, wheelG, corner };
+    groups.delantera.push(cg, top, mount, armG);
   }
   groups.rueda = [FR[-1].wheelG];
-  A('estabilizadora', tube([[0.43, 0.235, -0.35], [0.432, 0.236, -0.3], [0.432, 0.236, 0.3], [0.43, 0.235, 0.35]], 0.0095, false, 24), 'bar');
-  for (const s of [1, -1]) { A('estabilizadora', cylZ(0.019, 0.04, 16), 'rubber', { p: [0.432, 0.236, s * 0.26] }); A('estabilizadora', rbox(0.045, 0.026, 0.03, 0.004), 'steel', { p: [0.442, 0.246, s * 0.26] }); }
+  // parte recta de la barra estabilizadora, en dos bujes bajo el marco
+  A('estabilizadora', cylZ(0.007, 0.504, 14), 'bar', { p: [PT.bar[0], PT.bar[1], 0] });
+  for (const s of [1, -1]) {
+    A('estabilizadora', cylZ(0.0135, 0.030, 18), 'rubber', { p: [PT.bar[0], PT.bar[1], s * 0.222] });
+    A('estabilizadora', flank(fold([[-0.030, 0.0160], [-0.0155, 0.0160], [-0.0155, -0.004], [-0.0095, -0.0125], [0.0095, -0.0125], [0.0155, -0.004], [0.0155, 0.0160], [0.030, 0.0160]], -0.0025), -0.013, 0.013), 'steel', { p: [PT.bar[0], PT.bar[1], s * 0.222], double: true });
+    for (const dx of [-0.023, 0.023]) A('estabilizadora', hexY(0.0065, 0.005), 'chrome', { p: [PT.bar[0] + dx, PT.bar[1] + 0.0110, s * 0.222] });
+  }
 
   // ════════ DIRECCIÓN (manual secc. 17; el dibujo es de volante a la derecha y aquí va al revés) ════════
   const SY = STEER.y, P3 = (p, y) => V(p[0], y, p[1]);
-  // volante y columna (fotos): el volante casi horizontal; la columna baja entre los pedales hasta un fuelle en el piso
-  const DZ = -0.33, WC = V(0.29, 1.09, DZ), WN = V(-0.42, 0.9, 0).normalize();
+  // volante (fotos): casi horizontal, inclinado hacia el conductor
+  const WC = V(...COLUMN.c), WN = V(...COLUMN.n);
   const wheelSG = grp(root, WC.toArray());
   { const yl = V(1, 0, 0).addScaledVector(WN, -WN.x).normalize(), xl = yl.clone().cross(WN); wheelSG.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xl, yl, WN)); }   // y del volante: hacia el parabrisas
   const wsp = grp(wheelSG);
@@ -137,96 +168,177 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   for (const a of [Math.PI / 2, Math.PI / 2 + 2.1, Math.PI / 2 - 2.1]) A('columna', rbox(0.17, 0.02, 0.012, 0.006).translate(0.085, 0, 0), 'dark', { parent: wsp, p: [0, 0, -0.01], r: [0, 0, a] });
   A('columna', cylZ(0.006, 0.02, 8), 'amber', { parent: wsp, p: [0, 0.17, 0.006], noAnchor: true, pick: false });   // marca de arriba: se ve cuánto se giró
   groups.volante.push(wheelSG);
-  A('columna', tube([[0.283, 1.07, DZ], [0.33, 0.93, DZ], [0.385, 0.70, DZ], [0.43, 0.475, DZ]], 0.016, false, 30), 'dark');
-  A('columna', tube([[0.31, 0.99, DZ], [0.36, 0.80, DZ]], 0.03, false, 6), 'plastic');
-  A('columna', rbox(0.05, 0.03, 0.09, 0.006), 'steel', { p: [0.372, 0.80, DZ], r: [0, 0, -0.22] });
-  A('columna', new THREE.ConeGeometry(0.04, 0.05, 18), 'rubber', { p: [0.433, 0.478, DZ] });
-  // eje intermedio con dos crucetas hasta el piñón, en la punta de afuera de la caja
-  const PIN = P3(STEER.Eout, SY.rack).add(V(-0.008, 0.035, 0.012));
-  A('columna', tube([[0.432, 0.45, DZ], [0.405, 0.42, -0.334], [PIN.x + 0.03, PIN.y + 0.05, PIN.z + 0.004], [PIN.x + 0.004, PIN.y + 0.012, PIN.z]], 0.011, false, 20), 'steel');
-  for (const q of [[0.418, 0.436, -0.332], [PIN.x + 0.024, PIN.y + 0.04, PIN.z + 0.003]]) A('columna', new THREE.SphereGeometry(0.017, 10, 8), 'steel', { p: q });
-  // caja de dirección: tubo de aluminio oblicuo, con el piñón arriba en la punta de afuera
-  const dir3 = V(STEER.dir[0], 0, STEER.dir[1]), Eo = P3(STEER.Eout, SY.rack), Ei = P3(STEER.Ein, SY.rack);
-  const Hin = Ei.clone().addScaledVector(dir3, -0.085);
-  { const g = unitZ(cylZ(0.021, 1, 20)); const m = A('direccion', g, 'alu', { cut: 'xray' }); span(m, Eo.clone().addScaledVector(dir3, -0.02), Hin); }
-  A('direccion', cylY(0.028, 0.07, 20), 'alu', { p: [PIN.x, PIN.y - 0.03, PIN.z], cut: 'xray' });
-  for (const t of [0.05, 0.19]) { const p = Eo.clone().addScaledVector(dir3, t); A('direccion', rbox(0.05, 0.05, 0.05, 0.008), 'rubber', { p: [p.x, p.y + 0.005, p.z] }); A('direccion', rbox(0.06, 0.008, 0.075, 0.003), 'steel', { p: [p.x, p.y + 0.032, p.z] }); }
-  const rackG = grp(root, [0, 0, 0]);
-  { const m = A('direccion', unitZ(cylZ(0.0105, 1, 12)), 'machined', { parent: rackG, ex: null }); span(m, Eo.clone().addScaledVector(dir3, 0.01), Ei); m.updateMatrix();
-    for (let k = 0; k < 14; k++) { const p = Eo.clone().addScaledVector(dir3, 0.03 + k * 0.006); A('direccion', rbox(0.016, 0.006, 0.004, 0.001), 'machined', { parent: rackG, p: [p.x, p.y + 0.009, p.z], ex: null, r: [0, Math.atan2(STEER.dir[0], STEER.dir[1]), 0] }); }
-    A('direccion', new THREE.SphereGeometry(0.016, 12, 10), 'steel', { parent: rackG, p: Ei.toArray(), ex: null }); }
-  const pinion = grp(root, [PIN.x, PIN.y - 0.03, PIN.z]);
-  for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2; A('direccion', rbox(0.006, 0.03, 0.005, 0.001), 'machined', { parent: pinion, p: [Math.cos(a) * 0.012, 0, Math.sin(a) * 0.012], r: [0, -a, 0], ex: null }); }
-  A('direccion', cylY(0.011, 0.034, 12), 'machined', { parent: pinion, ex: null });
-  const rboot = D('direccion', unitZ(cylZ(0.019, 1, 16)), 'rubber', {});          // fuelle de la punta de la cremallera
-  // varilla de arrastre, palanca central y barras
-  const dragG = D('palanca_central', unitZ(cylZ(0.0105, 1, 12)), 'bar', {});
-  const dragEnd = D('palanca_central', new THREE.SphereGeometry(0.017, 12, 10), 'iron', {});
-  const PV = P3(STEER.PV, SY.lever);
-  A('palanca_central', cylY(0.013, 0.09, 12), 'machined', { p: [PV.x, PV.y - 0.012, PV.z] });   // perno del pivote
-  const lever = grp(root, PV.toArray());
-  { const F0 = P3(STEER.F0, SY.drag).sub(PV), T0 = P3(STEER.T0, SY.tie).sub(PV);
-    A('palanca_central', cylY(0.03, 0.05, 20), 'iron', { parent: lever, ex: null });
-    const lf = A('palanca_central', unitZ(rbox(0.034, 0.022, 1, 0.006)), 'iron', { parent: lever, ex: null }); span(lf, V(0, 0.008, 0), F0);
-    const lr = A('palanca_central', unitZ(rbox(0.04, 0.024, 1, 0.006)), 'iron', { parent: lever, ex: null }); span(lr, V(0, -0.012, 0), T0.clone().add(V(0, 0.004, 0)));
-    A('palanca_central', cylY(0.016, 0.03, 12), 'iron', { parent: lever, p: F0.toArray(), ex: null });
-    for (const s of [-1, 1]) A('palanca_central', new THREE.SphereGeometry(0.015, 12, 10), 'iron', { parent: lever, p: [T0.x, T0.y, s * STEER.tz], ex: null }); }
+  // caja de dirección: aluminio, oblicua, con el piñón cerca de la punta de afuera; se aperna bajo el travesaño delantero y el larguero
+  const Ei = P3(STEER.Ein, SY.rackIn), out3 = V(-STEER.dir[0], (SY.rackOut - SY.rackIn) / 0.42, -STEER.dir[1]).normalize(), side3 = V(-STEER.dir[1], 0, STEER.dir[0]).normalize();   // hacia afuera por la cremallera, y de lado (positivo: adelante)
+  if (side3.x < 0) side3.negate();
+  const up3 = side3.clone().cross(out3).normalize(); if (up3.y < 0) up3.negate();
+  const rk = (q, a = 0, h = 0) => Ei.clone().addScaledVector(out3, q).addScaledVector(side3, a).addScaledVector(up3, h);
+  const gearQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side3.clone().cross(up3).dot(out3) > 0 ? side3 : side3.clone().negate(), up3, out3));   // z: por la cremallera, hacia afuera; y: arriba
+  const gear = grp(root, Ei.toArray()); gear.quaternion.copy(gearQ); gear.updateMatrixWorld(true);
+  const sg = side3.clone().cross(up3).dot(out3) > 0 ? 1 : -1;               // en el marco de la caja, x = sg · lado
+  const GR = (geo, kind, a, h, q, o = {}) => A('direccion', geo, kind, { parent: gear, p: [sg * a, h, q], ...o });
+  const RP = { q: 0.2835, a: -0.0155, in: 0.164, out: 0.325, tip: 0.431, fork: 0.052 };
+  GR(cylZ(0.0220, RP.out - RP.in, 28), 'alu', 0, 0, (RP.in + RP.out) / 2, { cut: 'xray' });
+  for (const q of [RP.in + 0.007, RP.out - 0.007]) GR(cylZ(0.0250, 0.014, 28), 'alu', 0, 0, q, { cut: 'xray' });
+  GR(cylY(0.0210, 0.068, 26), 'alu', RP.a, 0.0085, RP.q, { cut: 'xray' });                                 // torre del piñón
+  GR(cylY(0.0225, 0.007, 26), 'alu', RP.a, 0.0445, RP.q, { cut: 'xray' }); GR(cylY(0.0110, 0.005, 18), 'rubber', RP.a, 0.0500, RP.q); GR(cylY(0.0065, 0.038, 14), 'machined', RP.a, 0.057, RP.q);
+  GR(cylX(0.0195, 0.026, 24), 'alu', 0.028, 0.0, RP.q, { cut: 'xray' }); GR(cylX(0.0120, 0.010, 6), 'steel', 0.046, 0.0, RP.q);     // tapón del resorte que aprieta la cremallera
+  for (const [q, a, w] of [[0.318, 0.0434, 1], [0.1735, -0.0311, -1]]) {                                        // orejas en diagonal y sus pernos
+    GR(rbox(Math.abs(a) + 0.010, 0.013, 0.030, 0.004), 'alu', a / 2, 0.0185, q); GR(cylY(0.0150, 0.022, 22), 'alu', a, 0.0190, q);
+    GR(cylY(0.0100, 0.002, 18), 'steel', a, 0.0070, q); GR(hexY(0.0085, 0.008), 'chrome', a, 0.0022, q);
+  }
+  for (const h of [0.0125, -0.0125]) GR(rbox(0.004, 0.006, 0.118, 0.001), 'alu', 0.0205, h, 0.226);          // nervios
+  GR(bellows(0.0205, 0.0272, 9).scale(1, 1, RP.tip - RP.out), 'rubber', 0, 0, RP.out); GR(cylZ(0.0180, 0.004, 20), 'rubber', 0, 0, RP.tip - 0.001);   // fuelle de afuera, cerrado
+  for (const q of [RP.in - 0.004, RP.out + 0.004]) GR(cylZ(0.0265, 0.004, 26), 'chrome', 0, 0, q);            // abrazaderas de los fuelles
+  // cremallera con sus dientes, horquilla y piñón
+  const rackG = grp(root, [0, 0, 0]), rackL = grp(rackG, Ei.toArray()); rackL.quaternion.copy(gearQ);
+  const RK = (geo, kind, a, h, q, o = {}) => A('direccion', geo, kind, { parent: rackL, p: [sg * a, h, q], ex: null, ...o });
+  RK(cylZ(0.0110, 0.300, 16), 'machined', 0, 0, 0.202);
+  for (let k = -11; k <= 10; k++) RK(rbox(0.004, 0.017, 0.0032, 0.0005), 'machined', -0.0108, 0, RP.q + k * 0.0067);
+  for (const h of [0.0165, -0.0165]) RK(plate([[-0.017, 0.050], [-0.017, 0.004], [-0.013, -0.009], [0, -0.0155], [0.013, -0.009], [0.017, 0.004], [0.017, 0.050]], h - 0.0025, h + 0.0025), 'steel', 0, 0, 0);
+  RK(rbox(0.034, 0.038, 0.006, 0.002), 'steel', 0, 0, 0.050); RK(cylZ(0.0135, 0.010, 6), 'steel', 0, 0, 0.058);
+  RK(cylY(0.0055, 0.050, 12), 'chrome', 0, 0, 0); for (const h of [0.0235, -0.0235]) RK(hexY(0.0095, 0.008), 'chrome', 0, h, 0);
+  const pinH = grp(gear, [sg * RP.a, 0, RP.q]), pinion = grp(pinH);
+  A('direccion', cylY(0.0052, 0.030, 14), 'machined', { parent: pinion, ex: null });
+  for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; A('direccion', rbox(0.0030, 0.024, 0.0032, 0.0006), 'machined', { parent: pinion, p: [Math.cos(a) * 0.0060, 0, Math.sin(a) * 0.0060], r: [0, -a, 0], ex: null }); }
+  const rboot = D('direccion', bellows(0.0205, 0.0310, 8), 'rubber', {});           // fuelle de adentro: se estira y se junta con la cremallera
+  // columna: va perpendicular al volante hasta la cruceta de arriba; de ahí un eje baja casi vertical entre los pedales, cruza
+  // el piso por un fuelle (fotos) y una junta de goma lo une al piñón (lámina 68 del catálogo; manual, hojas 17-4 y 17-19)
+  const CP = L => WC.clone().addScaledVector(WN, -L), U1 = CP(0.425), U2 = gear.localToWorld(V(sg * RP.a, 0.0926, RP.q)), dS = U1.clone().sub(U2).normalize(), gUp = V(0, 1, 0).applyQuaternion(gearQ);
+  const along = (a, b, r, k, seg = 18) => { const m = A('columna', cylY(r, a.distanceTo(b), seg), k, { p: a.clone().add(b).multiplyScalar(0.5).toArray() }); m.quaternion.setFromUnitVectors(Yv, b.clone().sub(a).normalize()); return m; };
+  along(CP(0.030), CP(0.385), 0.018, 'dark', 22); along(CP(0.110), CP(0.250), 0.027, 'plastic', 22); along(CP(0.355), CP(0.372), 0.0205, 'steel', 22); along(CP(0.385), CP(0.408), 0.0085, 'machined');
+  { // soportes: dos abrazaderas de chapa que toman el tubo contra la plancha del soporte de los pedales, con dos pernos cada una (hojas 17-4 y 17-19)
+    const pl = columnPlate(), F = V(...pl.n), G = 0.0215, arc = Array.from({ length: 15 }, (_, k) => { const t = k / 14 * Math.PI; return [-0.0186 * Math.cos(t), -0.0186 * Math.sin(t)]; });
+    for (const [L, w, h] of [[0.215, 0.0405, 0.026], [0.363, 0.0285, 0.022]]) {
+      A('columna', slabOn(fold([[-w - 0.0110, G - 0.0003], [-0.0200, G - 0.0003], [-0.0186, 0.0060], ...arc, [0.0186, 0.0060], [0.0200, G - 0.0003], [w + 0.0110, G - 0.0003]], -0.0028), [], h, CP(L + h / 2).toArray(), [0, 0, 1], pl.n), 'steel', { double: true });
+      for (const q of [-1, 1]) { const at = d => CP(L).addScaledVector(F, G - 0.0031 - d).add(V(0, 0, q * w)).toArray(), Q = new THREE.Quaternion().setFromUnitVectors(Yv, F);
+        A('columna', cylY(0.0092, 0.0016, 20), 'bar', { p: at(0.0008) }).quaternion.copy(Q); A('columna', cylY(0.0066, 0.0055, 6), 'chrome', { p: at(0.0044) }).quaternion.copy(Q); } } }
+  const joint = (c, up, down, side) => {                                      // cruceta: dos horquillas a 90° con su abrazadera, y la cruz
+    for (const [d, q] of [[up, side], [down, side.clone().cross(up).normalize()]]) {
+      const x = q.clone().addScaledVector(d, -q.dot(d)).normalize(), z = x.clone().cross(d), g = grp(root, c.toArray()); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, d, z));
+      for (const e of [-1, 1]) A('columna', rbox(0.0055, 0.028, 0.017, 0.002), 'steel', { parent: g, p: [e * 0.0125, 0.008, 0] });
+      A('columna', cylY(0.0135, 0.018, 18), 'steel', { parent: g, p: [0, 0.028, 0] }); A('columna', cylX(0.0042, 0.034, 10), 'chrome', { parent: g, p: [0, 0.029, 0.009] }); A('columna', cylX(0.0048, 0.030, 10), 'machined', { parent: g });
+    }
+  };
+  joint(U1, WN, dS.clone().negate(), Zv.clone());
+  along(U2.clone().addScaledVector(dS, 0.012), U1.clone().addScaledVector(dS, -0.030), 0.0085, 'steel');
+  { // junta de goma (68.17 a 68.25): un disco grueso entre dos bridas ovaladas puestas a 90°; cada una lo toma con dos pernos. La de abajo aprieta la estría del piñón
+    const R = 0.0340, B = 0.0228, oval = (a, r = 0.0092) => hull(a ? [[0, 0, 0.0150], [B, 0, r], [-B, 0, r]] : [[0, 0, 0.0150], [0, B, r], [0, -B, r]]), circ = (x, z, r, n = 18) => Array.from({ length: n }, (_, k) => [x + r * Math.cos(k / n * 2 * Math.PI), z + r * Math.sin(k / n * 2 * Math.PI)]);
+    const lo = grp(root, U2.toArray()), hi = grp(root, U2.toArray()); lo.quaternion.setFromUnitVectors(Yv, gUp); hi.quaternion.setFromUnitVectors(Yv, dS); const J = (g, geo, kind, p = [0, 0, 0]) => A('columna', geo, kind, { parent: g, p });
+    J(lo, plate(circ(0, 0, R, 48), -0.0045, 0.0045, [circ(0, 0, 0.0085).reverse()]), 'rubber'); J(lo, new THREE.TorusGeometry(R - 0.0008, 0.0045, 10, 48).rotateX(Math.PI / 2), 'rubber');                    // 9 mm de grueso, como sus separadores (68.18)
+    for (const [g, s, a] of [[lo, -1, 0], [hi, 1, 1]]) { J(g, plate(oval(a, 0.0102), s > 0 ? 0.0047 : -0.0059, s > 0 ? 0.0059 : -0.0047), 'bar'); J(g, plate(oval(a), s > 0 ? 0.0061 : -0.0095, s > 0 ? 0.0095 : -0.0061), 'steel');
+      for (const q of [1, -1]) { const x = a ? q * B : 0, z = a ? 0 : q * B; J(g, cylY(0.0066, 0.0052, 6), 'chrome', [x, s * 0.0121, z]); J(g, cylY(0.0040, 0.0250, 12), 'machined', [x, 0, z]); J(g, cylY(0.0066, 0.0056, 6), 'chrome', [x, -s * 0.0075, z]); } }
+    J(lo, cylY(0.0128, 0.0210, 22), 'steel', [0, -0.0198, 0]); J(lo, rbox(0.0130, 0.0170, 0.0150, 0.002), 'steel', [0.0150, -0.0215, 0]); J(lo, cylZ(0.0042, 0.0300, 12), 'machined', [0.0160, -0.0215, 0.0020]); J(lo, cylZ(0.0074, 0.0056, 6), 'chrome', [0.0160, -0.0215, 0.0185]); J(lo, cylZ(0.0086, 0.0014, 18), 'bar', [0.0160, -0.0215, 0.0148]); }
+  { const k = (0.484 - U2.y) / dS.y, c = U2.clone().addScaledVector(dS, k), m = A('columna', lathe([[0.0500, -0.026], [0.0500, -0.022], [0.0400, -0.018], [0.0345, -0.004], [0.0210, 0.000], [0.0190, 0.014], [0.0110, 0.019], [0.0100, 0.028]], 24), 'rubber', { p: c.toArray(), double: true }); }
+
+  // ——— varilla de arrastre, palanca central sobre el marco y barras ———
+  const F0 = P3(STEER.F0, SY.drag), T0 = P3(STEER.T0, SY.tieIn), PV = P3(STEER.PV, SY.lever);
+  const dragG = ctx.group('palanca_central', root, Ei.toArray(), EX.palanca_central);
+  { const Ld = Ei.distanceTo(F0), DG = (geo, kind, p, o = {}) => A('palanca_central', geo, kind, { parent: dragG, p, ex: null, ...o });
+    DG(cylZ(0.0095, Ld - 0.034, 16), 'bar', [0, 0, Ld / 2 - 0.001]); DG(ring(0.0160, 0.006, 0.024).rotateX(Math.PI / 2), 'iron', [0, 0, 0]); DG(cylY(0.0110, 0.027, 18), 'rubber', [0, 0, 0]);
+    DG(lathe([[0.004, -0.012], [0.0165, -0.012], [0.0195, -0.007], [0.0195, 0.008], [0.0150, 0.0115], [0.004, 0.0125]], 26), 'iron', [0, 0, Ld]); DG(lathe([[0.0175, -0.0115], [0.0185, -0.015], [0.0115, -0.0195]], 22), 'rubber', [0, 0, Ld], { double: true }); }
+  const lever = ctx.group('palanca_central', root, PV.toArray(), EX.palanca_central);
+  { const LV = (geo, kind, p, o = {}) => A('palanca_central', geo, kind, { parent: lever, p, ex: null, ...o }), f = F0.clone().sub(PV), t = T0.clone().sub(PV), fa = Math.atan2(f.z, f.x), fl = Math.hypot(f.x, f.z);
+    LV(cylY(0.0235, 0.046, 28), 'iron', [0, 0.0175, 0]); LV(cylY(0.0150, 0.008, 22), 'steel', [0, 0.0430, 0]); LV(hexY(0.0105, 0.009), 'chrome', [0, 0.0510, 0]);
+    // brazo de adelante: recto y más angosto en la punta
+    LV(plate([[0, -0.0205], [fl - 0.012, -0.0125], [fl, -0.0135], [fl + 0.0125, -0.006], [fl + 0.0125, 0.006], [fl, 0.0135], [fl - 0.012, 0.0125], [0, 0.0205]].map(([x, z]) => [x * Math.cos(fa) - z * Math.sin(fa), x * Math.sin(fa) + z * Math.cos(fa)]), -0.006, 0.006), 'iron');
+    LV(cylY(0.0075, 0.026, 14), 'machined', [f.x, 0.002, f.z]); LV(hexY(0.0100, 0.008), 'chrome', [f.x, -0.011, f.z]);
+    // brazo de atrás: pasa sobre el marco y baja hasta las dos rótulas de las barras
+    const e = t.x, yb = SY.tieIn + 0.034 - PV.y;
+    LV(loft([[0.004, 0, 0.0200], [-0.050, -0.002, 0.0195], [-0.068, -0.010, 0.0188], [-0.108, yb + 0.010, 0.0168], [-0.128, yb, 0.0160], [e + 0.012, yb, 0.0155]].map(([x, y, w]) => [[-w, y - 0.0065], [-w, y + 0.0065], [w, y + 0.0065], [w, y - 0.0065]].map(([z, yy]) => [x, yy, z]))), 'iron', null, { double: true });
+    LV(plate([[e + 0.018, -0.030], [e + 0.018, 0.030], [e + 0.012, 0.041], [e, 0.0445], [e - 0.013, 0.040], [e - 0.018, 0.028], [e - 0.018, -0.028], [e - 0.013, -0.040], [e, -0.0445], [e + 0.012, -0.041]], yb - 0.0070, yb + 0.0070), 'iron');
+    for (const s of [-1, 1]) { LV(cylY(0.0070, 0.020, 12), 'machined', [e, yb + 0.004, s * STEER.tz]); LV(hexY(0.0095, 0.008), 'chrome', [e, yb + 0.0110, s * STEER.tz]); } }
   const ties = {};
   for (const s of [-1, 1]) {
-    ties[s] = { rod: D('barras_dir', unitZ(cylZ(0.0095, 1, 12)), 'bar', {}), sleeve: D('barras_dir', unitZ(cylZ(0.014, 1, 14)), 'steel', {}),
-      end: D('barras_dir', new THREE.SphereGeometry(0.019, 12, 10), 'iron', {}), boot: D('barras_dir', new THREE.SphereGeometry(0.017, 12, 8), 'rubber', {}) };
+    const J = P3(STEER.side[s].J0, SY.tieIn), W = FR[s].A0, len = J.distanceTo(W), g = ctx.group('barras_dir', root, J.toArray(), EX.barras_dir);
+    const TI = (geo, kind, p, o = {}) => A('barras_dir', geo, kind, { parent: g, p, ex: null, ...o });
+    TI(cylZ(0.0085, len - 0.108, 18), 'bar', [0, 0, len / 2]);
+    for (const [z, q] of [[0, 1], [len, -1]]) {                                  // terminales: caja con su rótula, vástago roscado, contratuerca y guardapolvo
+      TI(lathe([[0.004, -0.0125], [0.0150, -0.0120], [0.0185, -0.0070], [0.0185, 0.0060], [0.0160, 0.0095], [0.0085, 0.0110]], 24), 'iron', [0, 0, z]);
+      TI(cylZ(0.0070, 0.050, 14), 'machined', [0, 0, z + q * 0.036]); TI(cylZ(0.0115, 0.010, 6), 'steel', [0, 0, z + q * 0.050]);
+      TI(lathe([[0.0165, 0.0095], [0.0180, 0.0140], [0.0165, 0.0185], [0.0095, 0.0215]], 22), 'rubber', [0, 0, z], { double: true }); TI(cylY(0.0058, 0.024, 12), 'machined', [0, 0.021, z]);
+    }
+    ties[s] = { g, len };
   }
-  groups.direccion.push(rackG, lever, pinion);
+  groups.direccion.push(rackL, lever, gear);
 
-  // ════════ ATRÁS: puente rígido bajo largueros, paquetes de resortes por debajo del puente (manual, fig. 16-2) ════════
+  // ════════ ATRÁS: puente rígido bajo los largueros, con los paquetes de resortes por debajo (manual, hojas 16-2 y 16-19) ════════
   const RA = grp(root, [-WB, RW, 0]);
-  for (const o of [DR.axle, ...wheels.slice(2).map(w => w.parent), ...BR.corners.r.flatMap(c => [c.rot, c.plate])]) RA.attach(o);
-  const LEAF = { n: 5, t: 0.0062, gap: 0.0012, w: 0.05, xF: -WB + 0.47, xR0: -WB - 0.48, yF: 0.33, sh: { x: -WB - 0.505, y: 0.445, L: 0.095 }, seat: RW - 0.038, half: [0.475, 0.39, 0.31, 0.23, 0.15] };
-  const RS = {};
+  for (const o of [DR.axle, ...wheels.slice(2).map(w => w.parent), ...BR.corners.r.flatMap(c => [c.rot, c.plate]), ...BR.axle]) RA.attach(o);
+  // tres hojas y, abajo, una más gruesa y recta que sólo trabaja con carga. Puntos en [x, y]; «seat»: centro de la hoja maestra bajo el eje
+  const LEAF = { w: 0.05, t: [0.0075, 0.006, 0.007, 0.0128], half: [null, [0.417, 0.421], [0.321, 0.329], [0.275, 0.286]], flat: 0.05, seat: -0.05375, r: 0.01875,
+    F: [-WB + 0.4707, 0.335], R: [-WB - 0.4766, 0.3309], pin: [-WB - 0.4694, 0.4006], L: 0.070 };
+  LEAF.off = LEAF.t.map((t, k) => LEAF.t.slice(0, k).reduce((a, q) => a + q + 0.0003, 0) + t / 2 - LEAF.t[0] / 2);
+  // punto donde la hoja maestra toca el ojo y su altura sobre el centro del paquete: en el ojo la hoja sube con ángulo a
+  const touch = (eye, q, xc, ym) => { let a = 0.38, x = eye[0], h = 0; for (let k = 0; k < 3; k++) { x = eye[0] + q * LEAF.r * Math.sin(a); h = eye[1] - LEAF.r * Math.cos(a) - ym; a = Math.atan(2 * h / Math.max(0.2, Math.abs(x - xc) - LEAF.flat)); } return { x, h, L: Math.abs(x - xc) }; };
+  const rest0 = touch(LEAF.R, -1, -WB, RW + LEAF.seat); LEAF.arc = rest0.L + (2 / 3) * rest0.h ** 2 / (rest0.L - LEAF.flat);
+  const RS = {}, STOP = { h: 0.082, plate: RW + 0.082 + VEH.gapR };           // punta de la goma sobre el eje y placa que la recibe
   for (const s of [-1, 1]) {
-    const z = s * VEH.zs;
+    const z = s * VEH.zs, ST = (geo, kind, p, o = {}) => A('susp_tras', geo, kind, { p, ...o }), AX = (geo, kind, p, o = {}) => A('susp_tras', geo, kind, { parent: RA, p, ...o });
     // hojas: tiras que se curvan según la carga (se rehacen sus vértices)
     const leaves = [];
-    for (let k = 0; k < LEAF.n; k++) {
+    for (let k = 0; k < 4; k++) {
       const N = k === 0 ? 48 : 30, geo = new THREE.BufferGeometry(), pos = new Float32Array((N + 1) * 4 * 3), idx = [];
       for (let j = 0; j < N; j++) for (let f = 0; f < 4; f++) { const a = j * 4 + f, b = j * 4 + (f + 1) % 4, c = a + 4, d = b + 4; idx.push(a, c, b, b, c, d); }
       idx.push(0, 1, 2, 0, 2, 3); const e = N * 4; idx.push(e, e + 2, e + 1, e, e + 3, e + 2);
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
       const m = D('susp_tras', geo, 'spring', { double: true }); m.frustumCulled = false; leaves.push({ m, N, k });
     }
-    const eyeF = A('susp_tras', new THREE.TorusGeometry(0.017, 0.0065, 8, 18), 'spring', { p: [LEAF.xF, LEAF.yF, z] });
-    A('susp_tras', cylZ(0.013, 0.06, 12), 'rubber', { p: [LEAF.xF, LEAF.yF, z] });
-    A('susp_tras', rbox(0.05, railY(LEAF.xF) - 0.05 - LEAF.yF + 0.03, 0.07, 0.006), 'steel', { p: [LEAF.xF, (railY(LEAF.xF) - 0.05 + LEAF.yF) / 2 + 0.01, z] });   // soporte del ojo fijo
-    A('susp_tras', rbox(0.05, 0.05, 0.075, 0.006), 'steel', { p: [LEAF.sh.x, LEAF.sh.y + 0.02, z] });                                        // soporte del gemelo
-    A('susp_tras', cylZ(0.011, 0.075, 10), 'chrome', { p: [LEAF.sh.x, LEAF.sh.y, z] });
-    const eyeR = D('susp_tras', new THREE.TorusGeometry(0.017, 0.0065, 8, 18), 'spring', { p: [LEAF.xR0, 0.35, z] });
-    const shk = [-1, 1].map(d => D('susp_tras', unitZ(rbox(0.024, 0.008, 1, 0.003)), 'steel', {}));
-    // abrazaderas en U, placa y asiento: van con el puente
-    for (const dx of [-0.045, 0.045]) {
-      A('susp_tras', tube([[dx, -0.09, z - 0.034], [dx, 0.0, z - 0.034], [dx, 0.04, z - 0.022], [dx, 0.047, z], [dx, 0.04, z + 0.022], [dx, 0.0, z + 0.034], [dx, -0.09, z + 0.034]], 0.0055, false, 24), 'steel', { parent: RA });
-      for (const dz of [-0.034, 0.034]) A('susp_tras', cylY(0.009, 0.012, 6), 'steel', { parent: RA, p: [dx, -0.094, z + dz] });
+    // ojo fijo de adelante y su soporte: dos costados que cuelgan del larguero, unidos por delante
+    const eye = parent => { for (const [g, k] of [[ring(0.0225, 0.0150, 0.05), 'spring'], [cylZ(0.0149, 0.053, 20), 'rubber'], [cylZ(0.0062, 0.080, 12), 'chrome'], [cylZ(0.0095, 0.009, 6), 'chrome']]) { const m = A('susp_tras', g, k, { parent, ex: null }); if (g.parameters && k === 'chrome' && g.parameters.radialSegments === 6) m.position.z = -s * 0.043; } };
+    const eF = grp(root, [LEAF.F[0], LEAF.F[1], z]); eye(eF);
+    const hang = [[-1.3213, 0.434], [-1.3147, 0.367], [-1.3476, 0.3184], [-1.3570, 0.3108], [-1.3693, 0.3085], [-1.3815, 0.3115], [-1.3936, 0.3237], [-1.4147, 0.3855], [-1.4252, 0.417], [-1.4199, 0.450]];
+    for (const q of [-1, 1]) ST(flank(hang, z + q * 0.0305 - 0.0018, z + q * 0.0305 + 0.0018), 'steel', undefined, { double: true });
+    ST(rbox(0.004, 0.064, 0.062, 0.001), 'steel', [-1.3185, 0.402, z]); ST(rbox(0.004, 0.050, 0.062, 0.001), 'steel', [-1.4200, 0.418, z], { r: [0, 0, -0.12] });
+    // gemelo: dos placas entre el soporte de atrás y el ojo de la hoja maestra
+    const shk = grp(root, [LEAF.pin[0], LEAF.pin[1], z]), oval = []; for (let k = 0; k <= 10; k++) { const a = Math.PI * k / 10; oval.push([Math.cos(a) * 0.0195, Math.sin(a) * 0.0195]); } for (let k = 0; k <= 10; k++) { const a = Math.PI + Math.PI * k / 10; oval.push([Math.cos(a) * 0.0195, -LEAF.L + Math.sin(a) * 0.0195]); }
+    for (const q of [-1, 1]) A('susp_tras', flank(oval, q * 0.0325 - 0.002, q * 0.0325 + 0.002), 'steel', { parent: shk, ex: null });
+    A('susp_tras', ring(0.0200, 0.0150, 0.044), 'steel', { parent: shk, ex: null }); A('susp_tras', cylZ(0.0149, 0.052, 20), 'rubber', { parent: shk, ex: null });
+    A('susp_tras', cylZ(0.0062, 0.084, 12), 'chrome', { parent: shk, ex: null }); for (const q of [-1, 1]) A('susp_tras', cylZ(0.0095, 0.007, 6), 'chrome', { parent: shk, p: [0, 0, q * 0.0385], ex: null });
+    const eR = grp(root, [LEAF.R[0], LEAF.R[1], z]); eye(eR);
+    for (const q of [-1, 1]) ST(flank([[-2.2627, 0.522], [-2.2824, 0.4030], [-2.2905, 0.3880], [-2.3094, 0.3815], [-2.3280, 0.3880], [-2.3376, 0.4030], [-2.3416, 0.520]], z + q * 0.0245 - 0.0018, z + q * 0.0245 + 0.0018), 'steel', undefined, { double: true });
+    ST(loft([[-2.2627, 0.520], [-2.2824, 0.4035]].map(([x, y]) => [[x + 0.002, y, z - 0.026], [x - 0.0015, y, z - 0.026], [x - 0.0015, y, z + 0.026], [x + 0.002, y, z + 0.026]])), 'steel', undefined, { double: true });
+    ST(loft([[-2.3416, 0.520], [-2.3376, 0.4035]].map(([x, y]) => [[x + 0.0015, y, z - 0.026], [x - 0.002, y, z - 0.026], [x - 0.002, y, z + 0.026], [x + 0.0015, y, z + 0.026]])), 'steel', undefined, { double: true });
+    // sobre el puente: asiento, abrazaderas en U que abrazan el tubo, perno de centro y placa de abajo
+    AX(rbox(0.096, 0.016, 0.066, 0.003), 'steel', [0, -0.0415, z]); for (const q of [-1, 1]) { AX(rbox(0.096, 0.040, 0.003, 0.001), 'steel', [0, -0.069, z + q * 0.0315]); AX(rbox(0.050, 0.030, 0.060, 0.004), 'steel', [q * 0.022, -0.028, z], { r: [0, 0, q * 0.55] }); }
+    for (const q of [-1, 1]) {
+      const zu = z + q * 0.037, U = []; for (let k = 0; k <= 8; k++) { const a = Math.PI * k / 8; U.push([Math.cos(a) * 0.0368, Math.sin(a) * 0.0368, zu]); }
+      AX(tube([[0.0368, -0.113, zu], [0.0368, -0.06, zu], ...U, [-0.0368, -0.06, zu], [-0.0368, -0.113, zu]], 0.005, false, 44), 'steel');
+      for (const dx of [-0.0368, 0.0368]) { AX(hexY(0.0095, 0.009), 'chrome', [dx, -0.1025, zu]); AX(cylY(0.0095, 0.002, 16), 'steel', [dx, -0.0965, zu]); }
     }
-    A('susp_tras', rbox(0.14, 0.008, 0.09, 0.003), 'steel', { parent: RA, p: [0, -0.087, z] });
-    A('susp_tras', rbox(0.1, 0.008, 0.06, 0.003), 'steel', { parent: RA, p: [0, -0.04, z] });
-    // amortiguador: abajo en la placa, detrás del puente; arriba en un soporte del larguero, por dentro
-    const lo = V(-0.07, -0.09, s * 0.355), up = V(-WB - 0.12, railY(-WB - 0.12) - 0.045, s * 0.37);
-    A('amort_tras', rbox(0.03, 0.03, 0.03, 0.006), 'steel', { parent: RA, p: [lo.x, lo.y + 0.004, lo.z] });
-    A('amort_tras', rbox(0.04, 0.03, 0.04, 0.006), 'steel', { p: [up.x, up.y + 0.02, up.z] });
-    const body = D('amort_tras', unitZ(cylZ(0.024, 0.17, 18).translate(0, 0, -0.5 + 0.085)), 'dark', { cut: 'xray' });
-    const cover = D('amort_tras', unitZ(cylZ(0.028, 0.12, 18).translate(0, 0, -0.5 + 0.06)), 'dark', {});
-    const srod = D('amort_tras', unitZ(cylZ(0.0085, 0.25, 10).translate(0, 0, -0.5 + 0.125)), 'chrome', {});
-    const eyes = [0, 1].map(() => D('amort_tras', cylZ(0.013, 0.03, 12), 'rubber', {}));
-    // tope de goma bajo el larguero, sobre el puente
-    const sy = RW + 0.047 + VEH.gapR;                                          // la abrazadera en U lo toca después de 10 cm (est.)
-    const stop = A('topes', cylY(0.026, 0.035, 16, 0.018), 'rubber', { p: [-WB + 0.02, sy + 0.0175, s * 0.42] });
-    stop.userData.dyn = true;
-    A('topes', rbox(0.07, railY(-WB) - 0.05 - sy - 0.035 + 0.004, 0.06, 0.003), 'steel', { p: [-WB + 0.02, (railY(-WB) - 0.05 + sy + 0.035) / 2, s * 0.42] });
-    RS[s] = { s, z, leaves, eyeF, eyeR, shk, lo, up, body, cover, srod, eyes, stop };
+    AX(rbox(0.110, 0.005, 0.106, 0.002), 'steel', [0, -0.0930, z - s * 0.004]); for (const q of [-1, 1]) AX(rbox(0.005, 0.018, 0.106, 0.002), 'steel', [q * 0.0535, -0.1005, z - s * 0.004]);
+    AX(cylY(0.0065, 0.012, 10), 'steel', [0, -0.100, z]);
+    // abrazadera que junta las hojas, delante del puente: sigue a la hoja
+    const clipG = grp(root, [-1.611, 0.24, z]);
+    for (const q of [-1, 1]) A('susp_tras', rbox(0.026, 0.058, 0.004, 0.001), 'steel', { parent: clipG, p: [0, -0.007, q * 0.0275], ex: null });
+    A('susp_tras', rbox(0.026, 0.004, 0.058, 0.001), 'steel', { parent: clipG, p: [0, -0.036, 0], ex: null }); A('susp_tras', cylZ(0.0040, 0.068, 10), 'chrome', { parent: clipG, p: [0, 0.0135, 0], ex: null });
+    // amortiguador: delante del puente e inclinado hacia adelante; abajo toma la placa de las abrazaderas y arriba, un perno que cruza el larguero
+    const lo = V(0.0631, -0.1000, s * 0.383), up = V(-1.688, 0.5365, s * 0.383), DT = (geo, kind, p, o = {}) => A('amort_tras', geo, kind, { p, ...o });
+    DT(ring(0.0150, 0.0062, 0.032), 'dark', lo.toArray(), { parent: RA }); DT(cylZ(0.0100, 0.034, 16), 'rubber', lo.toArray(), { parent: RA }); DT(cylZ(0.0058, 0.062, 12), 'chrome', [lo.x, lo.y, s * 0.386], { parent: RA }); DT(cylZ(0.0095, 0.009, 6), 'chrome', [lo.x, lo.y, s * 0.361], { parent: RA });
+    DT(ring(0.0150, 0.0062, 0.032), 'dark', up.toArray()); DT(cylZ(0.0100, 0.034, 16), 'rubber', up.toArray()); DT(cylZ(0.0062, 0.140, 12), 'chrome', [up.x, up.y, s * 0.424]);
+    DT(cylZ(0.0100, 0.014, 16), 'steel', [up.x, up.y, s * 0.4060]); DT(cylZ(0.0095, 0.009, 6), 'chrome', [up.x, up.y, s * 0.3605]); DT(cylZ(0.0100, 0.007, 6), 'chrome', [up.x, up.y, s * 0.4855]);
+    const body = D('amort_tras', cylZ(0.0160, 0.196, 20).translate(0, 0, 0.111), 'dark', { cut: 'xray' }), cover = D('amort_tras', cylZ(0.0200, 0.206, 22).translate(0, 0, 0.116), 'dark', { cut: 'xray' }), srod = D('amort_tras', cylZ(0.0060, 0.230, 12).translate(0, 0, 0.125), 'chrome', {});
+    // tope de goma sobre el puente; bajo el larguero, el cajón con la placa que lo recibe
+    const stop = D('topes', lathe([[0.0225, 0], [0.0215, 0.006], [0.0170, 0.030], [0.0135, 0.0425], [0.0085, 0.0478], [0.0002, 0.0495]], 24), 'rubber', { parent: RA, p: [0, STOP.h - 0.0495, z] });
+    const yT = railAt(-WB - 0.02).yb + 0.004, box = (x0, x1, b, y) => [[x0, y, z - b], [x0, y, z + b], [x1, y, z + b], [x1, y, z - b]];
+    A('topes', loft([box(-1.810, -1.912, 0.0315, yT), box(-1.8155, -1.8917, 0.0255, STOP.plate + 0.004)]), 'steel', { double: true });
+    A('topes', rbox(0.084, 0.005, 0.064, 0.001), 'steel', { p: [-1.8525, STOP.plate + 0.0025, z] });
+    { const xs = []; for (let x = -1.768; x > -1.951; x -= 0.0305) xs.push(x); xs.push(-1.951);                       // refuerzo que abraza el larguero por abajo
+      A('topes', loft(xs.map(x => { const r = railAt(x), a = r.zi - 0.003, b = r.zo + 0.003, y = r.yb; return [[a, y + 0.025], [a, y - 0.003], [b, y - 0.003], [b, y + 0.025], [b - 0.003, y + 0.025], [b - 0.003, y], [a + 0.003, y], [a + 0.003, y + 0.025]].map(([zz, yy]) => [x, yy, s * zz]); })), 'steel', { double: true }); }
+    RS[s] = { s, z, leaves, eR, shk, clipG, lo, up, body, cover, srod, stop };
   }
   groups.trasera.push(RA);
-  // el tope de goma de adelante va dentro del puntal; los de atrás se pintan cuando el puente los toca
-  const stops = [FR[-1].top.children.find(m => m.geometry.type === 'CylinderGeometry' && m.position.y < -0.1), FR[1].top.children.find(m => m.geometry.type === 'CylinderGeometry' && m.position.y < -0.1), RS[-1].stop, RS[1].stop];
-  stops.forEach(m => { if (m) m.userData.dyn = true; });
+  // flexibles del freno y cables del freno de mano: cada anillo del tubo sigue en parte a la mangueta o al puente
+  const cords = BR.flex.map(({ m, s, w }) => { const at = m.geometry.attributes.position, bone = s ? FR[s].cg : RA; bone.updateMatrix(); return { at, w, bone, rest: at.array.slice(), inv: bone.matrix.clone().invert(), n: at.count / w.length }; });
+  function moveCords() {
+    for (const { at, w, bone, rest, inv, n } of cords) {
+      bone.updateMatrix(); _m.multiplyMatrices(bone.matrix, inv); const a = at.array;
+      for (let k = 0; k < at.count; k++) { const q = w[Math.floor(k / n)], o = k * 3; _a.fromArray(rest, o).applyMatrix4(_m); for (let j = 0; j < 3; j++) a[o + j] = rest[o + j] + (_a.getComponent(j) - rest[o + j]) * q; }
+      at.needsUpdate = true;
+    }
+  }
+  // los topes se pintan cuando tocan: adelante van dentro del puntal; atrás, sobre el puente
+  const stops = [FR[-1].stop, FR[1].stop, RS[-1].stop, RS[1].stop];
 
   // ════════ CARGA (cajas en el piso de carga) y el camino: no son piezas del furgón ════════
   const cargoG = grp(root); cargoG.visible = false;
@@ -240,7 +352,7 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
       b.visible = k < n; if (k >= n) return;
       const per = high ? 8 : 12, col = k % per, lay = Math.floor(k / per);
       const cx = -0.84 - (col % 4) * 0.4, cz = high ? (Math.floor(col / 4) - 0.5) * 0.4 : (Math.floor(col / 4) - 1) * 0.37;
-      b.position.set(cx, 0.624 + 0.14 + lay * 0.285, cz);
+      b.position.set(cx, LOAD_Y + 0.14 + lay * 0.285, cz);
     });
     passBox.visible = LOAD.pass;
   }
@@ -272,24 +384,23 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   // ════════ POSE: todo desde el resultado de la simulación ════════
   const pivot = V(0, 0, 0), qB = new THREE.Quaternion(), tmp = V(0, 0, 0);
   const st = { active: false, last: null, frontPose: {}, rearPose: null, painted: '' };
-  // mangueta: la bandeja gira en su pivote hasta que la rueda sube «c» respecto de la carrocería; el eje del puntal pasa
-  // siempre por el apoyo de arriba (eso cambia un poco la caída); la dirección gira todo alrededor de ese eje
+  // mangueta: la bandeja y su tirante giran en sus bujes hasta que la rueda sube «c» respecto de la carrocería; el eje del
+  // puntal, fijo en la mangueta, pasa siempre por el apoyo de arriba; la dirección gira todo alrededor de la línea que va de la
+  // rótula a ese apoyo
   function frontPose(f, c, delta) {
-    const a0 = f.B0.clone().sub(f.PI);
+    const arm = f.B0.clone().sub(f.PI), Cr = f.C0.clone().sub(f.B0);
     const posAt = beta => {
-      const g = -f.s * beta, cy = Math.cos(g), sy = Math.sin(g);
-      const B = V(f.PI.x + a0.x, f.PI.y + a0.y * cy - a0.z * sy, f.PI.z + a0.y * sy + a0.z * cy);
-      const d = f.T.clone().sub(B).normalize(); _q.setFromUnitVectors(f.d0, d);
-      const C = f.C0.clone().sub(f.B0).applyQuaternion(_q).add(B);
-      return { B, d, q: _q.clone(), C };
+      const qa = new THREE.Quaternion().setFromAxisAngle(f.hinge, -f.s * beta), B = arm.clone().applyQuaternion(qa).add(f.PI), D2 = f.T.distanceToSquared(B);
+      const lam = -f.sB + Math.sqrt(Math.max(0, f.sB * f.sB - f.sQ + D2));      // dónde queda el apoyo a lo largo del puntal
+      const d = f.T.clone().sub(B).normalize(), q = new THREE.Quaternion().setFromUnitVectors(f.s0.clone().addScaledVector(f.ds, lam).normalize(), d);
+      return { B, d, q, qa, lam, C: Cr.clone().applyQuaternion(q).add(B) };
     };
-    let beta = Math.asin(Math.max(-0.6, Math.min(0.6, c / 0.33))), p = posAt(beta);
-    for (let k = 0; k < 3; k++) { const e = p.C.y - f.C0.y - c; const p2 = posAt(beta + 1e-3), dd = (p2.C.y - p.C.y) / 1e-3; if (Math.abs(dd) < 1e-6) break; beta -= e / dd; p = posAt(beta); }
-    _q2.setFromAxisAngle(p.d, delta);
-    f.cg.position.copy(p.B); f.cg.quaternion.copy(_q2).multiply(p.q);
+    let beta = Math.asin(Math.max(-0.5, Math.min(0.5, c / 0.42))), p = posAt(beta);
+    for (let k = 0; k < 4; k++) { const e = p.C.y - f.C0.y - c; if (Math.abs(e) < 1e-6) break; const dd = (posAt(beta + 1e-3).C.y - p.C.y) / 1e-3; if (Math.abs(dd) < 1e-6) break; beta -= e / dd; p = posAt(beta); }
+    p.Q = _q2.setFromAxisAngle(p.d, delta).clone().multiply(p.q);
+    f.cg.position.copy(p.B); f.cg.quaternion.copy(p.Q); f.armG.quaternion.copy(p.qa);
     return p;
   }
-  const leafY = (xr, L, x, ym, yEye, half) => { const u = Math.min(1, Math.abs(x - xr) / L), flat = 0.05 / L; const k = Math.max(0, (u - flat) / (1 - flat)); return ym + (yEye - ym) * k * k; };
   function pose(r) {
     const P = SIM.params();
     // carrocería: sube, cabecea y se inclina alrededor del centro de gravedad del furgón vacío; el piso queda quieto
@@ -300,75 +411,61 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
     ground.quaternion.copy(qB).invert(); ground.position.copy(root.position).applyQuaternion(ground.quaternion).negate();
     // dirección
     const l = r.l, u = l.u;
-    rackG.position.copy(dir3).multiplyScalar(u);
-    pinion.rotation.y = -u / STEER.rPin;
+    rackG.position.copy(out3).multiplyScalar(-u);
+    pinion.rotation.y = sg * u / STEER.rPin;
     wsp.rotation.z = r.sw * Math.PI / 180;
     lever.rotation.y = l.phi;
-    const Rj = Ei.clone().addScaledVector(dir3, u), Fw = P3(STEER.F0, SY.drag).sub(PV).applyAxisAngle(Yv, l.phi).add(PV);
-    span(dragG, Rj, Fw); dragEnd.position.copy(Fw);
-    span(rboot, Hin, Rj.clone().addScaledVector(dir3, -0.012));
+    const Rj = rk(-u), about = p => rotAbout(p.clone().sub(PV), Yv, l.phi).add(PV);
+    span(dragG, Rj, about(F0), Yv, false);
+    span(rboot, rk(RP.in - 0.004), rk(RP.fork + 0.012 - u), up3);
     // adelante
     for (const s of [-1, 1]) {
-      const f = FR[s], c = r.c[f.i], dl = s < 0 ? l.dL : l.dR;
-      const p = frontPose(f, c, dl); st.frontPose[s] = p;
-      // puntal: el vástago apunta a la mangueta; el espiral entre sus dos platillos
-      const dn = p.B.clone().sub(f.T).normalize();
-      f.top.quaternion.setFromUnitVectors(V(0, -1, 0), dn);
-      const seatLo = p.B.clone().addScaledVector(p.d, 0.40), seatUp = f.T.clone().addScaledVector(dn, 0.065);
-      const Lc = span(f.coil, seatLo, seatUp, Yv, false); f.coil.quaternion.setFromUnitVectors(Yv, _c.copy(seatUp).sub(seatLo).normalize()); f.coil.scale.set(1, Lc / 0.215, 1);
-      const tubeTop = p.B.clone().addScaledVector(p.d, 0.44), bootLen = Math.max(0.02, f.T.distanceTo(tubeTop) - 0.13 + 0.01);
-      f.boot.scale.set(1, bootLen, 1);
-      // bandeja, tirante y barra estabilizadora
-      span(f.arm, f.PI, p.B);
-      const TA = f.PI.clone().lerp(p.B, 0.62).add(V(0.0, -0.012, 0));
-      span(f.trod, TA, f.TBk.clone().add(V(0.05, 0, 0))); f.tnut.position.copy(TA);
-      const SA = f.PI.clone().lerp(p.B, 0.40).add(V(0, 0.018, 0)), Dp = SA.clone().add(V(0, 0.06, 0));
-      span(f.sarm, f.SB, Dp); span(f.sdrop, Dp, SA, Xv); f.sbush.position.copy(SA).add(V(0, 0.012, 0));
+      const f = FR[s], c = r.c[f.i], p = frontPose(f, c, s < 0 ? l.dL : l.dR); st.frontPose[s] = p;
+      // puntal: el vástago y el platillo de arriba siguen su eje; el espiral va entre los dos platillos
+      const ax = f.ds.clone().applyQuaternion(p.Q), lo = f.s0.clone().addScaledVector(f.ds, ST.lo).applyQuaternion(p.Q).add(p.B), hi = f.T.clone().addScaledVector(ax, -ST.up);
+      f.top.quaternion.setFromUnitVectors(Yv, ax);
+      f.coil.position.copy(lo); f.coil.quaternion.copy(f.top.quaternion); f.coil.scale.set(1, lo.distanceTo(hi) / f.coilL, 1);
+      // barra estabilizadora: su punta sube con la bandeja y tuerce la barra
+      const H = f.H0.clone().sub(f.PI).applyQuaternion(p.qa).add(f.PI);
+      f.armB.rotation.z = Math.asin(Math.max(-0.7, Math.min(0.7, (H.y - f.H0.y) / f.E0.x)));
+      const E = f.E0.clone().applyQuaternion(f.armB.quaternion).add(f.armB.position);
+      f.link.position.copy(H); f.link.quaternion.setFromUnitVectors(Yv, E.sub(H).normalize());
       // barra de dirección: de la palanca central al brazo de la mangueta
-      const J = P3(STEER.side[s].J0, SY.tie).sub(PV).applyAxisAngle(Yv, l.phi).add(PV);
-      const Aw = V(-0.144, 0.20, s * 0.533).sub(f.B0).applyQuaternion(f.cg.quaternion).add(f.cg.position);
-      const T = ties[s];
-      span(T.rod, J, Aw); span(T.sleeve, J.clone().lerp(Aw, 0.48), J.clone().lerp(Aw, 0.68)); T.end.position.copy(Aw).add(V(0, 0.012, 0)); T.boot.position.copy(J.clone().lerp(Aw, 0.92));
+      span(ties[s].g, about(P3(STEER.side[s].J0, SY.tieIn)), f.A0.clone().sub(f.B0).applyQuaternion(p.Q).add(p.B), Yv, false);
     }
     // atrás: el puente sube y se inclina; cada paquete se curva entre su ojo fijo, el centro y el gemelo
     const cL = r.c[2], cR = r.c[3], psi = (cL - cR) / (2 * VEH.zs);
     RA.position.set(-WB, RW + (cL + cR) / 2, 0); RA.rotation.set(psi, 0, 0);
     RA.updateMatrix();
     for (const s of [-1, 1]) {
-      const R = RS[s];
-      const seat = V(0, LEAF.seat - RW, R.z).applyMatrix4(RA.matrix);          // asiento del paquete (bajo el puente)
-      const xc = seat.x, ym = seat.y - 0.003;
+      const R = RS[s], seat = V(0, LEAF.seat, R.z).applyMatrix4(RA.matrix), xc = seat.x, ym = seat.y;
       // el gemelo bascula para que el largo de la hoja maestra no cambie
-      let xR = LEAF.xR0, yR = 0.35;
-      for (let k = 0; k < 3; k++) {
-        const hr = xc - xR, a = yR - ym, arc = 0.48 + (2 / 3) * (0.35 - 0.245) ** 2 / 0.48;
-        const want = arc - (2 / 3) * a * a / Math.max(0.2, hr);
-        xR = xc - want; const dx = xR - LEAF.sh.x; yR = LEAF.sh.y - Math.sqrt(Math.max(1e-6, LEAF.sh.L ** 2 - dx * dx));
+      const eR = [...LEAF.R]; let tR = touch(eR, -1, xc, ym);
+      for (let k = 0; k < 4; k++) {
+        eR[0] += (tR.L + (2 / 3) * tR.h ** 2 / (tR.L - LEAF.flat)) - LEAF.arc; const dx = Math.max(-0.068, Math.min(0.068, eR[0] - LEAF.pin[0])); eR[0] = LEAF.pin[0] + dx; eR[1] = LEAF.pin[1] - Math.sqrt(LEAF.L ** 2 - dx * dx);
+        tR = touch(eR, -1, xc, ym);
       }
-      R.eyeR.position.set(xR, yR, R.z);
-      R.shk.forEach((m, k) => span(m, V(LEAF.sh.x, LEAF.sh.y, R.z + (k ? 0.032 : -0.032)), V(xR, yR, R.z + (k ? 0.032 : -0.032)), Zv));
-      for (const lf of R.leaves) {
-        const { m, N, k } = lf, pos = m.geometry.attributes.position.array;
-        const off = k * (LEAF.t + LEAF.gap), half = LEAF.half[k];
-        const xa = k === 0 ? xR : xc - half, xb = k === 0 ? LEAF.xF : xc + half;
+      const tF = touch(LEAF.F, 1, xc, ym);
+      R.eR.position.set(eR[0], eR[1], R.z); R.shk.rotation.z = Math.asin((eR[0] - LEAF.pin[0]) / LEAF.L);
+      const rise = (x, k) => { const q = x > xc ? tF : tR, v = Math.max(0, Math.abs(x - xc) - LEAF.flat), y = q.h * (v / (q.L - LEAF.flat)) ** 2; return k < 3 ? y : Math.min(y, 0.016 * (v / 0.23) ** 2); };   // la de abajo guarda su forma hasta que las otras la alcanzan
+      for (const { m, N, k } of R.leaves) {
+        const pos = m.geometry.attributes.position.array, t = LEAF.t[k] / 2, w = LEAF.w / 2;
+        const xa = k === 0 ? tR.x : xc - LEAF.half[k][1], xb = k === 0 ? tF.x : xc + LEAF.half[k][0];
         for (let j = 0; j <= N; j++) {
-          const x = xa + (xb - xa) * j / N;
-          const front = x > xc, Lh = front ? LEAF.xF - xc : xc - xR, yE = front ? LEAF.yF : yR;
-          const yc = leafY(xc, Lh, x, ym - off, yE - off, half);
-          const corners = [[yc + LEAF.t / 2, -LEAF.w / 2], [yc + LEAF.t / 2, LEAF.w / 2], [yc - LEAF.t / 2, LEAF.w / 2], [yc - LEAF.t / 2, -LEAF.w / 2]];
-          for (let f = 0; f < 4; f++) { const o = (j * 4 + f) * 3; pos[o] = x; pos[o + 1] = corners[f][0]; pos[o + 2] = R.z + corners[f][1]; }
+          const x = xa + (xb - xa) * j / N, y = ym - LEAF.off[k] + rise(x, k);
+          [[y + t, -w], [y + t, w], [y - t, w], [y - t, -w]].forEach(([yy, zz], f) => { const o = (j * 4 + f) * 3; pos[o] = x; pos[o + 1] = yy; pos[o + 2] = R.z + zz; });
         }
         m.geometry.attributes.position.needsUpdate = true;
         if (!m.geometry.attributes.normal || st.normals !== true) m.geometry.computeVertexNormals();
         m.geometry.computeBoundingSphere();
       }
-      // amortiguador: el cuerpo sale de abajo, la funda y el vástago bajan del soporte de arriba
+      { const x = xc + 0.229, y = rise(x, 0); R.clipG.position.set(x, ym + y - 0.007, R.z); R.clipG.rotation.z = Math.atan2(rise(x + 0.01, 0) - y, 0.01); }
+      // amortiguador: el cuerpo sale de abajo; la funda y el vástago bajan del perno de arriba
       const lo = R.lo.clone().applyMatrix4(RA.matrix), up = R.up;
-      span(R.body, lo, up, Xv, false);
-      span(R.cover, up, lo, Xv, false); span(R.srod, up, lo, Xv, false);
-      R.eyes[0].position.copy(lo); R.eyes[1].position.copy(up);
+      span(R.body, lo, up, Xv, false); span(R.cover, up, lo, Xv, false); span(R.srod, up, lo, Xv, false);
     }
     st.normals = true;
+    moveCords();
     // el cardán sigue al puente
     if (DR.prop) { root.updateMatrixWorld(true); const j2 = DR.prop.J2.clone().sub(V(-WB, RW, 0)).applyMatrix4(RA.matrix); DR.prop.g.lookAt(root.localToWorld(j2)); }
     // camino, trazado de la curva y huellas
