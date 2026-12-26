@@ -7,7 +7,7 @@
 // espiral; ancho, largo y espesor de las hojas). El resto (amortiguadores, masas, centros de balanceo) son valores típicos de
 // un furgón así, para que las proporciones se vean bien. La carga la comparten las vistas Frenos y Transmisión, y la presión de los neumáticos, la de Transmisión.
 import { MOTOR } from './motor.js';
-import { WB, TF, RW } from './geom.js';
+import { WB, TF, RW, PISO } from './geom.js';
 
 const G = 9.81, D2R = Math.PI / 180;
 export const PSI_KPA = 6.894757;
@@ -21,7 +21,7 @@ export const VEH = {
   m0: MOTOR.mass, front0: 0.48, h0: 0.65,                             // vacío con conductor: reparto y altura del centro de gravedad (est.)
   mUf: 30, mUr: 75,                                                    // no suspendidas: cada rueda delantera con su mangueta y freno; el puente completo
   pass: { m: 75, x: -0.2, y: 0.95, z: 0.33 },
-  cargo: { x: -1.45, yLow: 0.77, yHigh: 1.07 },                        // carga en el piso o apilada hasta el techo
+  cargo: { x: -1.45, yLow: PISO + 0.15, yHigh: PISO + 0.45 },          // carga en el piso o apilada hasta el techo
   payload: 550, driver: 75,                                            // carga útil con el conductor (prueba de 1986)
   kf: 33000, kr: 36000,                                                // N/m en la rueda, calculados con las medidas de los resortes (± 25 %): ≈ 2 Hz vacío
   help: { c: 0.037, k: 90000 },                                        // la hoja de abajo de cada paquete, más gruesa y recta: entra a trabajar cuando atrás baja unos 4 cm

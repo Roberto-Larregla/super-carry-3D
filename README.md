@@ -49,7 +49,7 @@ Todo comparte un solo motor, una sola batería y una sola carga. Trae además el
 | `src/lights3d.js` | Luces del techo y de la patente |
 | `src/wiper3d.js` | Limpiaparabrisas: motor, biela, varillaje y ejes, que mueven las plumillas |
 | `src/elecsim.js` | Batería, alternador, regulador, partida, consumos por fusible, destellador, encendido y radio |
-| `src/frame3d.js` | Bastidor: largueros, travesaños, torres y marco de la suspensión, según el plano del manual |
+| `src/frame3d.js` | Bastidor: largueros, travesaños, torres y marco de la suspensión, según el plano del manual; las alturas de atrás, de fotos de un furgón gemelo |
 | `src/floor3d.js` | Zona de carga: escalón con su tapa al motor, piso, cajas de rueda y tapa de la batería |
 | `src/spare3d.js` | Rueda de repuesto con su cuna, su gancho y su cable |
 | `src/tire3d.js` | Neumáticos |
@@ -58,7 +58,7 @@ Todo comparte un solo motor, una sola batería y una sola carga. Trae además el
 | `src/sussim.js` | Geometría de la dirección (34° / 28°, 4,1 m), la carrocería sobre sus ruedas (baches, lomos de toro, curvas), la carga que comparten Frenos y Transmisión y los neumáticos (capacidad según la presión, huella y desgaste) |
 | `src/motor.js` | Lo que comparten las simulaciones: torque, poleas de la correa y presión de aceite |
 | `src/engine3d.js` | Motor F10A completo, por dentro y por fuera, medido en los cortes del manual |
-| `src/geom.js` | Medidas que comparten las vistas y los esquemas: lugar del motor, cilindros, correas, columna de dirección, puntales y estanque |
+| `src/geom.js` | Medidas que comparten las vistas y los esquemas: lugar del motor, cilindros, correas, columna de dirección, puntales, estanque y altura del piso de carga |
 | `src/viewer3d.js` | Visor 3D (three.js): vistas, cortes, despiece, colores y selección |
 | `src/main.js` | Interfaz: panel con Sistemas, Piezas, Sensores y Datos, hoja deslizable en el celular y controles del visor |
 | `src/diagrams/` | Diagramas animados, mapa de sensores y mapa de precisión |

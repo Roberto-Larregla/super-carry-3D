@@ -4,11 +4,12 @@
 import * as THREE from 'three';
 import { plate, flank, fold, loft, smooth, outward } from './frame3d.js';
 import { DECK, fillet } from './shift3d.js';
+import { PISO } from './geom.js';
 
-const T = 0.0022, FT = 0.6205, RH = 0.0060;                        // espesor dibujado de la chapa, cara de arriba del piso y alto de los nervios
+const T = 0.0022, FT = PISO, RH = 0.0060;                        // espesor dibujado de la chapa, cara de arriba del piso y alto de los nervios
 export const EDGE = 0.6455;                                         // orilla del piso frente a las correderas (|z|)
 export const LOAD_Y = FT + RH;                                     // la carga se apoya sobre los nervios
-export const STEP = { x: -0.530, foot: -0.600, open: [-0.197, 0.155], lid: [-0.223, 0.181] };        // borde de arriba, pie, abertura al motor y tapa (|z| desde el centro)
+export const STEP = { x: -0.530, foot: -0.627, open: [-0.197, 0.155], lid: [-0.223, 0.181] };        // borde de arriba, pie, abertura al motor y tapa (|z| desde el centro)
 const KINK = [-0.540, 0.752];
 export const stepX = y => (y > KINK[1] ? STEP.x + (KINK[0] - STEP.x) * (DECK - y) / (DECK - KINK[1]) : KINK[0] + (STEP.foot - KINK[0]) * (KINK[1] - y) / (KINK[1] - FT));   // cara del escalón a la altura y
 export const STEP_N = (() => { const a = [STEP.foot - KINK[0], FT - KINK[1]], L = Math.hypot(...a); return [a[1] / L, -a[0] / L]; })();                                     // hacia dónde mira: atrás y arriba
@@ -40,7 +41,7 @@ export function buildFloor(ctx, I) {
   for (const [z0, z1, zs] of [[-Z, STEP.open[0] - 0.045, STEP.open[0]], [STEP.open[1] + 0.045, Z, STEP.open[1]]]) {
     const inner = Math.abs(z0) < Math.abs(z1) ? z0 : z1, outer = z0 + z1 - inner, s = Math.sign(outer);
     F(flank(fold(SP, T), z0, z1)); F(smooth(flank(fold(seat, T), Math.min(inner, zs), Math.max(inner, zs)), 0.5)); F(flank(web, inner - T / 2, inner + T / 2));
-    F(flank([...SP.filter(p => p[0] < -0.525 && p[0] > -0.63), [-0.632, FT + 0.018], [-0.614, FT + 0.030], [-0.563, 0.752], [-0.554, DECK]], outer - s * T, outer));                                                       // orilla doblada contra el costado
+    F(flank([...SP.filter(p => p[0] < -0.525 && p[0] > STEP.foot - 0.030), [STEP.foot - 0.032, FT + 0.018], [STEP.foot - 0.014, FT + 0.030], [-0.563, 0.752], [-0.554, DECK]], outer - s * T, outer));                                                       // orilla doblada contra el costado
   }
   const RX = [STEP.foot - 0.010, -0.794];
   for (const z of [-0.530, -0.435, 0.365, 0.480]) F(emboss(box(RX[0], RX[1], z - 0.021, z + 0.021, 0.0205), FT + T, 0.0055, 0.0075));
@@ -61,7 +62,7 @@ export function buildFloor(ctx, I) {
 
   // ════════ PISO: una sola chapa con nervios, recortada para las ruedas ════════
   const W = 0.67, H = [-1.206, -0.145];                                                                                                        // H: centro de la tapa de la batería
-  F(plate([[-0.604, -EDGE], [-1.437, -EDGE], [-1.440, -W], [-1.495, -W], [-1.495, -0.497], [-2.185, -0.497], [-2.185, -W], [-2.345, -0.662], [-2.375, -0.645], [-2.39, -0.620], [-2.39, 0.620], [-2.375, 0.645], [-2.345, 0.662], [-2.185, W], [-2.185, 0.497], [-1.495, 0.497], [-1.495, W], [-1.440, W], [-1.437, EDGE], [-0.604, EDGE], [-0.604, STEP.open[1]], [-0.735, STEP.open[1]], [-0.735, STEP.open[0]], [-0.604, STEP.open[0]]], FT - 0.0025, FT, [box(H[0] - 0.126, H[0] + 0.126, H[1] - 0.084, H[1] + 0.084, 0.030).reverse(), Array.from({ length: 16 }, (_, k) => [-2.3737 + 0.0072 * Math.cos(k / 8 * Math.PI), -0.1500 - 0.0072 * Math.sin(k / 8 * Math.PI)])]));   // con el agujero del perno de la rueda de repuesto
+  F(plate([[STEP.foot - 0.004, -EDGE], [-1.437, -EDGE], [-1.440, -W], [-1.495, -W], [-1.495, -0.497], [-2.185, -0.497], [-2.185, -W], [-2.345, -0.662], [-2.375, -0.645], [-2.39, -0.620], [-2.39, 0.620], [-2.375, 0.645], [-2.345, 0.662], [-2.185, W], [-2.185, 0.497], [-1.495, 0.497], [-1.495, W], [-1.440, W], [-1.437, EDGE], [STEP.foot - 0.004, EDGE], [STEP.foot - 0.004, STEP.open[1]], [-0.735, STEP.open[1]], [-0.735, STEP.open[0]], [STEP.foot - 0.004, STEP.open[0]]], FT - 0.0025, FT, [box(H[0] - 0.126, H[0] + 0.126, H[1] - 0.084, H[1] + 0.084, 0.030).reverse(), Array.from({ length: 16 }, (_, k) => [-2.3737 + 0.0072 * Math.cos(k / 8 * Math.PI), -0.1500 - 0.0072 * Math.sin(k / 8 * Math.PI)])]));   // con el agujero del perno de la rueda de repuesto
   const X0 = -0.830, G = [-1.136, -1.006], RR = [-1.316, -1.416], X1 = -2.350;
   for (const z of [0.380, 0.245, 0.119]) F(rib(X0, G[0], z)); F(rib(X0, G[0] + 0.02, -0.005)); for (const z of [-0.115, -0.241, -0.355]) F(rib(X0, G[1], z));              // adelante: más cortos a la izquierda, por la batería
   for (const z of [0.488, -0.482]) { F(rib(X0, -1.462, z)); F(rib(-1.480, X1, z * 0.955)); }                                                                              // los dos largos
@@ -70,9 +71,9 @@ export function buildFloor(ctx, I) {
   for (const s of [-1, 1]) F(rib(-2.232, -2.352, s * 0.585, 0.050));                                                                                                        // esquinas de atrás
 
   // ════════ CAJAS DE RUEDA: chapa hueca, con lugar para que la rueda suba, y tres refuerzos estampados arriba ════════
-  { const y = 0.865, a = [], arc = (cx, cy, r, t0) => { for (let k = 0; k <= 9; k++) { const t = t0 + k / 9 * Math.PI / 2; a.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); } };
-    a.push([-1.494, FT]); arc(-1.494 - 0.085, y - 0.085, 0.085, 0); arc(-2.186 + 0.085, y - 0.085, 0.085, Math.PI / 2); a.push([-2.186, FT]);
-    for (const s of [1, -1]) { F(smooth(flank(fold(a, 0.004), s * 0.495, s * 0.6495), 0.5)); F(flank(a, s * 0.495, s * 0.499)); for (const x of [-1.660, -1.840, -2.020]) F(smooth(emboss(box(x - 0.021, x + 0.021, s * 0.520, s * 0.640, 0.020), y, 0.005, 0.006), 0.7)); } }
+  // Alto, largo y caída de las dos puntas: foto del piso de carga de un furgón gemelo (±1,5 cm); la de adelante baja tendida
+  { const y = 0.7600, a = bend([[-1.4935, FT - 0.0022], [-1.5055, FT + 0.0200], [-1.6920, y], [-2.1240, y], [-2.1860, FT + 0.0050], [-2.1870, FT]], [0, 0.012, 0.050, 0.038, 0.003, 0], 8);
+    for (const s of [1, -1]) { F(smooth(flank(fold(a, 0.004), s * 0.495, s * 0.6495), 0.5)); F(flank(a, s * 0.495, s * 0.499)); for (const x of [-1.775, -1.905, -2.035]) F(smooth(emboss(box(x - 0.021, x + 0.021, s * 0.520, s * 0.640, 0.020), y, 0.005, 0.006), 0.7)); } }
 
   // ════════ BATERÍA: tapa con su sello y manilla abatible, y el cajón que cuelga del piso (lámina 95) ════════
   { const [x, z] = H, L = 0.159, D = 0.131, P = (g, r) => box(x - L + g, x + L - g, z - D + g, z + D - g, r), y = FT + 0.0060;
@@ -85,10 +86,10 @@ export function buildFloor(ctx, I) {
       F(tube([[x + s * (L - 0.028), y - 0.0010, z], [x + s * (L - 0.036), y - 0.0100, z], [x + s * (L - 0.031), y - 0.0180, z], [x + s * (L - 0.038), y - 0.0240, z]], 0.0022, false, 16), 'spring');
       for (const q of [-1, 1]) F(cylY(0.0055, 0.0016, 14), 'rubber', [x + q * 0.062, y + 0.0028, z + s * (D - 0.017)]); }
     // cajón de chapa: más ancho arriba, con su pestaña atornillada por debajo del piso
-    const c = (w, d, r, h) => box(x - w, x + w, z - d, z + d, r).map(([a, b]) => [a, h, b]), y0 = 0.3745, U = FT - 0.0025;
-    F(smooth(loft([c(0.1245, 0.0850, 0.012, y0), c(0.1245, 0.0850, 0.012, 0.560), c(0.1330, 0.0950, 0.016, 0.590), c(0.1330, 0.0950, 0.016, U)], false), 0.6), 'floorp', O, { double: true }); F(plate(c(0.1245, 0.0850, 0.012, 0).map(p => [p[0], p[2]]), y0, y0 + 0.002));
-    F(plate(box(x - 0.158, x + 0.158, z - 0.122, z + 0.122, 0.022), U - 0.0022, U, [box(x - 0.1310, x + 0.1310, z - 0.0930, z + 0.0930, 0.016).reverse()]));
-    for (const a of [-1, 1]) for (const b of [-1, 1]) F(cylY(0.0062, 0.0040, 14), 'chrome', [x + a * 0.146, U - 0.0042, z + b * 0.080]);
-    const st = box(0.408, 0.540, z - 0.052, z + 0.052, 0.012).map(([h, b]) => [x + 0.1245, h, b]), sc = st.map(([a, h, b]) => [a + 0.0035, 0.474 + (h - 0.474) * 0.94, z + (b - z) * 0.92]); F(smooth(loft([st, sc], 'b'), 0.7), 'floorp', O, { double: true });   // refuerzo estampado de adelante
+    const c = (w, d, r, h) => box(x - w, x + w, z - d, z + d, r).map(([a, b]) => [a, h, b]), y0 = 0.3040, U = FT - 0.0025;                                          // y0: su fondo, leído en la foto de abajo de un furgón gemelo (±1 cm)
+    F(smooth(loft([c(0.1245, 0.0850, 0.012, y0), c(0.1245, 0.0850, 0.012, FT - 0.0605), c(0.1330, 0.0950, 0.016, FT - 0.0305), c(0.1330, 0.0950, 0.016, U)], false), 0.6), 'floorp', O, { double: true }); F(plate(c(0.1245, 0.0850, 0.012, 0).map(p => [p[0], p[2]]), y0, y0 + 0.002));
+    F(plate(fillet([[x - 0.1325, z - 0.122], [x - 0.1325, z + 0.122], [x + 0.158, z + 0.122], [x + 0.158, z - 0.122]], [0.004, 0.004, 0.022, 0.022], 5), U - 0.0022, U, [box(x - 0.1310, x + 0.1310, z - 0.0930, z + 0.0930, 0.016).reverse()]));
+    for (const [a, b] of [[0.146, 0.080], [-0.108, 0.1080]]) for (const q of [-1, 1]) F(cylY(0.0062, 0.0040, 14), 'chrome', [x + a, U - 0.0042, z + q * b]);      // atrás no hay pestaña: ahí está el travesaño 5
+    const st = box(0.342, 0.474, z - 0.052, z + 0.052, 0.012).map(([h, b]) => [x + 0.1245, h, b]), sc = st.map(([a, h, b]) => [a + 0.0035, 0.408 + (h - 0.408) * 0.94, z + (b - z) * 0.92]); F(smooth(loft([st, sc], 'b'), 0.7), 'floorp', O, { double: true });   // refuerzo estampado de adelante
   }
 }

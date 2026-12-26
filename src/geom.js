@@ -4,6 +4,7 @@
 // +z = lado admisión (carburador), −z = lado escape (bujías). El cigüeñal está en (0, 0, 0) y x = 0 es la cara de adelante del block.
 export const WB = 1.84, TF = 1.21, TR = 1.20, RW = 0.28;   // RW: radio bajo carga del 175/70 R13 (Ø libre 575 mm)
 export const PCD = 0.05715, STUD0 = 0.2;   // tuercas de rueda: cuatro en un círculo de 114,3 mm (lo mide el corte 16-19 del manual), y el ángulo de la primera
+export const PISO = 0.5605;                 // cara de arriba del piso de carga, sin los nervios: leída en fotos de un furgón gemelo (±1 cm) y pasada a la altura de éste
 export const TILT = -0.87;                 // ≈ 50°: culata hacia la izquierda, admisión arriba (corte del manual: 49,3°)
 // El cilindro 1 queda en x −0,24 (±0,04) y el cigüeñal a 37 cm del suelo (±2): lo acotan la inclinación del cardán, el escalón
 // del piso de carga, el soporte izquierdo, que llega a media altura del larguero, y las fotos del manual bajo los asientos.
@@ -64,10 +65,10 @@ export function beltPath(C, N = 260) {
 }
 export const timingLoop = () => beltPath([{ y: 0, z: 0, r: TBELT.crank, s: 1 }, { y: CAM_Y, z: 0, r: TBELT.cam, s: 1 }, { y: TENS[0], z: TENS[1], r: TBELT.tens + TBELT.th, s: -1 }]);
 
-// estanque de bencina: centro y medidas (m). Largo y ancho, de la planta de la hoja 4-17 del manual; alto, el que da los 37 litros; su altura bajo el piso, la que
-// deja pasar los travesaños (supuesta). PLAN: contorno en planta, [x, z]
-export const TANK = { p: [-1.360, 0.3085, 0.2415], s: [0.680, 0.207, 0.287],
-  plan: [[-1.020, 0.122], [-1.020, 0.374], [-1.046, 0.385], [-1.440, 0.385], [-1.686, 0.338], [-1.700, 0.322], [-1.700, 0.148], [-1.680, 0.128], [-1.450, 0.100], [-1.120, 0.098], [-1.062, 0.111]] };
+// estanque de bencina: centro y medidas (m). Contorno en planta (plan: [x, z]), de la hoja 4-17 del manual; fondo, frente y orilla derecha, de dos fotos de un
+// furgón gemelo, una por debajo y otra de costado (±1 cm); alto, el que da los 37 litros sin tocar los travesaños (supuesto): la punta de adelante es más baja
+export const TANK = { p: [-1.340, 0.35725, 0.2415], s: [0.720, 0.1975, 0.287], front: 0.4240,
+  plan: [[-0.980, 0.152], [-0.980, 0.374], [-1.006, 0.385], [-1.440, 0.385], [-1.686, 0.338], [-1.700, 0.322], [-1.700, 0.148], [-1.680, 0.128], [-1.450, 0.100], [-1.130, 0.100], [-1.060, 0.119], [-1.006, 0.137]] };
 
 // Mazo de cables del costado de la cabina (recorrido supuesto, sin cruzar el espacio de las piernas): baja por el rincón de adelante, sigue
 // por el borde del piso, sube pegado al tapabarro y entra a la base de los asientos por una goma. z: distancia al centro, con signo;
@@ -78,10 +79,11 @@ const corner = z => Math.min(0.606, 0.545 + Math.sqrt(Math.max(0, 0.059 ** 2 - M
 export const sideRun = (z, h = 0.0072) => [[corner(z) - h, 0.690, z], [corner(z) - h, 0.590, z], [corner(z) - h, 0.510, z], [0.597 - h, 0.4680 + h, z], [0.572 - h, 0.4590 + h, z], [0.480, 0.4590 + h, z], [0.350, 0.4590 + h, z], [0.306, 0.4650 + h, z],
   ...ARCH.map(([x, y, nx, ny]) => [x + nx * h, y + ny * h, z]), [SIDE_GROM[0], 0.6335 + h * 0.5, z], [0.116, 0.6550, z], [0.101, 0.6900, z]];
 
-// Arnés n.º 5, el que va a los focos de atrás (lámina 54 del catálogo): de la base de los asientos baja al piso, sigue por debajo, apoyado en el larguero
-// izquierdo; pasa bajo los dos últimos travesaños y, delante del portalón, se reparte a las dos esquinas. Medidas supuestas, dentro de ese recorrido
-export const TRUNK = [[-0.345, 0.7220, -0.6165], [-0.420, 0.7000, -0.6160], [-0.500, 0.6580, -0.6110], [-0.565, 0.6260, -0.6010], [-0.620, 0.6055, -0.5820], [-0.680, 0.5940, -0.5490], [-0.740, 0.5800, -0.5050], [-0.800, 0.5500, -0.4520], [-0.860, 0.4980, -0.4140],
-  [-0.920, 0.4640, -0.4040], [-0.990, 0.4768, -0.4040], [-1.060, 0.4838, -0.4040], [-1.190, 0.5076, -0.4040], [-1.320, 0.5405, -0.4040], [-1.440, 0.5575, -0.4040], [-1.550, 0.5768, -0.4030], [-1.592, 0.5840, -0.3960], [-1.625, 0.5860, -0.3880], [-1.680, 0.5830, -0.3850], [-1.760, 0.5720, -0.3850], [-1.830, 0.5660, -0.3850], [-1.980, 0.5640, -0.3850], [-2.130, 0.5620, -0.3850], [-2.195, 0.5680, -0.3850], [-2.235, 0.5920, -0.3840], [-2.258, 0.6080, -0.3760]];
-export const trunkRun = d => TRUNK.map(([x, y, z]) => (x > -0.86 ? [x, y + d, z] : [x, y, z + d]));   // otro cable, a la distancia d
-const TAIL = [[-2.262, 0.6137, 0.3920], [-2.264, 0.6138, 0.4550], [-2.268, 0.6128, 0.5100], [-2.288, 0.6080, 0.5800], [-2.304, 0.6105, 0.6380], [-2.308, 0.6300, 0.6530], [-2.320, 0.6900, 0.6545], [-2.360, 0.7330, 0.6535], [-2.397, 0.7700, 0.6420]];
-export const tailRun = (s, dx = 0) => [...(s > 0 ? [[-2.264, 0.6105, -0.300], [-2.264, 0.6110, 0], [-2.264, 0.6124, 0.300]] : []), ...TAIL.map(([x, y, z]) => [x, y, s * z])].map(([x, y, z]) => [x + dx, y, z]);   // de la bifurcación al foco del costado s
+// Arnés n.º 5, el que va a los focos de atrás (lámina 54 del catálogo): de la base de los asientos baja al piso y sigue por debajo, tomado a la pared de
+// adentro del larguero izquierdo y bajo los travesaños; delante del portalón se reparte, y cada rama cruza su larguero por el agujero que éste trae ahí.
+// Medidas supuestas, dentro de ese recorrido
+export const TRUNK = [[-0.345, 0.7220, -0.6165], [-0.420, 0.7000, -0.6160], [-0.500, 0.6580, -0.6110], [-0.560, 0.6160, -0.6010], [-0.610, 0.5660, -0.5820], [-0.670, 0.5430, -0.5490], [-0.740, 0.5300, -0.5050], [-0.800, 0.5080, -0.4520], [-0.855, 0.4830, -0.4080],
+  [-0.900, 0.4800, -0.3910], [-0.940, 0.4835, -0.3880], [-0.985, 0.4870, -0.3880], [-1.080, 0.4870, -0.3880], [-1.120, 0.4810, -0.3910], [-1.190, 0.4750, -0.4030], [-1.265, 0.4780, -0.3940], [-1.320, 0.4800, -0.3845], [-1.375, 0.4800, -0.3860], [-1.435, 0.4850, -0.3980], [-1.540, 0.4950, -0.4050], [-1.620, 0.4990, -0.4074], [-1.697, 0.5000, -0.4076], [-1.775, 0.4990, -0.4074], [-1.860, 0.4980, -0.4060], [-1.980, 0.4970, -0.4060], [-2.090, 0.4930, -0.4050], [-2.195, 0.4940, -0.4020], [-2.235, 0.5120, -0.3940], [-2.262, 0.5330, -0.3830]];
+export const trunkRun = d => TRUNK.map(([x, y, z]) => (x > -0.86 ? [x, y + d, z] : x < -1.60 && x > -1.80 ? [x, y - d, z] : [x, y - d * 0.70, z + d * 0.72]));   // otro cable, a la distancia d
+const TAIL = [[-2.290, 0.5280, 0.3850], [-2.3060, 0.5110, 0.4010], [-2.3090, 0.5087, 0.4180], [-2.3090, 0.5087, 0.4780], [-2.3085, 0.5110, 0.4960], [-2.3060, 0.5240, 0.5300], [-2.3040, 0.5320, 0.5900], [-2.3050, 0.5420, 0.6360], [-2.308, 0.5700, 0.6500], [-2.312, 0.6300, 0.6545], [-2.324, 0.6900, 0.6545], [-2.360, 0.7330, 0.6535], [-2.397, 0.7700, 0.6420]];
+export const tailRun = (s, dx = 0) => [...(s > 0 ? [[-2.274, 0.5420, -0.300], [-2.276, 0.5430, 0], [-2.276, 0.5420, 0.300]] : []), ...TAIL.map(([x, y, z]) => [x, y, s * z])].map(([x, y, z]) => [x + dx, y, z]);   // de la bifurcación al foco del costado s

@@ -1,9 +1,10 @@
-// Bastidor del furgón de piso estándar. La planta sale del plano con cotas del manual (hoja 19-13) y el costado, de sus
-// dibujos de la suspensión (16-2 y 16-19): dos largueros en U que adelante se cierran hacia el centro y atrás suben sobre
-// el puente, nueve travesaños, las torres de los puntales y el marco de la suspensión. El plano no da la altura de los
-// travesaños: va pegada a la de los largueros en cada punto (aprox.).
+// Bastidor del furgón de piso estándar. La planta sale del plano con cotas del manual (hoja 19-13); la altura, adelante de su dibujo
+// de la suspensión (16-2) y atrás de tres fotos de un furgón gemelo (±1 cm): dos largueros en U que adelante se cierran hacia el
+// centro y atrás suben hasta quedar a nivel, bajo el piso de carga; nueve travesaños, las torres de los puntales y el marco de la
+// suspensión. Los travesaños de atrás van a ras con la cara de arriba de los largueros: así se ven los dos que asoman en la foto.
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PISO } from './geom.js';
 
 // ——— chapa ———
 // tabla [x, v…] ordenada de adelante hacia atrás, y la misma con los quiebres redondeados
@@ -70,9 +71,9 @@ const mir = zs => [...zs.map(z => -z), ...zs.filter(z => z > 1e-9).reverse()];  
 // ——— largueros: una U abierta hacia arriba, con pestañas donde se apoya el piso ———
 // paredes de adentro y de afuera (|z|) y borde de abajo, en m desde el eje delantero
 const PLAN = [[0.44, 0.120, 0.226], [0.40, 0.142, 0.238], [0.36, 0.166, 0.255], [0.25, 0.222, 0.302], [0.15, 0.272, 0.341], [0, 0.2935, 0.358], [-0.10, 0.304, 0.362], [-0.20, 0.316, 0.371], [-0.27, 0.341, 0.402], [-0.30, 0.354, 0.419], [-0.40, 0.394, 0.462], [-0.52, 0.404, 0.473], [-0.66, 0.4125, 0.4815], [-2.45, 0.4125, 0.4815]];
-const LOW = [[0.46, 0.400], [0.365, 0.400], [0.29, 0.341], [-0.86, 0.341], [-1.33, 0.429], [-1.55, 0.471], [-1.77, 0.510], [-1.84, 0.525], [-1.92, 0.530], [-2.06, 0.527], [-2.34, 0.515], [-2.45, 0.511]];
+const LOW = [[0.46, 0.400], [0.365, 0.400], [0.29, 0.341], [-0.86, 0.341], [-1.00, 0.377], [-1.10, 0.397], [-1.37, 0.459], [-2.45, 0.459]];
 const LIP = [[0.15, 0.015], [0.13, 0], [-0.11, 0], [-0.13, 0.013], [-1.585, 0.015], [-1.60, 0], [-2.11, 0], [-2.125, 0.015], [-2.45, 0.015]];   // pestaña de afuera: falta junto a la torre y sobre la rueda de atrás
-const TOP = 0.438, FLOOR = 0.6172;                                      // adelante van a nivel, bajo el piso de la cabina; atrás tocan el piso de carga
+const TOP = 0.438, FLOOR = PISO - 0.0033;                               // adelante van a nivel, bajo el piso de la cabina; atrás tocan el piso de carga
 export function railAt(x) {
   const [zi, zo] = soft(PLAN, x, 0.02), yb = soft(LOW, x, x > 0 ? 0.012 : 0.03)[0];
   const yt = x > -0.75 ? TOP : Math.min(FLOOR, yb + 0.097 - 0.009 * Math.min(1, Math.max(0, (-2.10 - x) / 0.24)));
@@ -119,7 +120,7 @@ export function buildFrame(A, { rbox, cylX, cylY, cylZ, tube }) {
   const S = [1, -1];
   for (const s of S) {
     B(railGeo(s));
-    for (const [x, y, r] of [[-1.4475, 0.496, 0.019], [-2.309, 0.566, 0.0225]]) for (const q of [1, -1]) B(cylZ(r, 0.0015, 22), { kind: 'dark', p: [x, y, s * (q > 0 ? railAt(x).zo + 0.0003 : railAt(x).zi - 0.0003)] });   // agujeros de los costados
+    for (const [x, y, r] of [[-1.4475, 0.5034, 0.019], [-2.309, 0.5087, 0.0225]]) for (const q of [1, -1]) B(cylZ(r, 0.0015, 22), { kind: 'dark', p: [x, y, s * (q > 0 ? railAt(x).zo + 0.0003 : railAt(x).zi - 0.0003)] });   // agujeros de los costados
   }
 
   // ——— travesaño delantero: en alas, sobre la punta de los largueros; lleva los tirantes y la caja de dirección ———
@@ -152,22 +153,23 @@ export function buildFrame(A, { rbox, cylX, cylY, cylZ, tube }) {
 
   // ——— travesaños del 3 al 8, entre las paredes de los largueros ———
   const W = 0.4115;
-  // el 3 se arquea sobre la caja de cambios y el motor de partida, y el 4 sobre la cola de la caja (el plano no trae las alturas)
-  run([W, 0.395, 0.350, 0.310, 0.250, 0.200, 0.135, 0.125, 0], z => { const a = edge([[0, 1], [0.20, 1], [0.31, 0.60], [0.395, 0.06], [W, 0]], z), yt = 0.437 + 0.152 * a; return channel(-edge([[0, 0.765], [0.125, 0.765], [0.135, 0.757], [0.31, 0.757], [0.395, 0.737], [W, 0.737]], z), -0.711, yt - 0.044, yt, 0.008); });
-  const up4 = z => 0.067 * edge([[0, 1], [0.15, 1], [0.25, 0.35], [0.33, 0], [W, 0]], z);
-  run([W, 0.33, 0.29, 0.25, 0.20, 0.15, 0.08, 0], z => channel(-edge([[0, 1.072], [0.25, 1.072], [0.32, 1.050], [W, 1.050]], z), -0.992, 0.421 + up4(z), 0.469 + up4(z), 0.014));
-  run([W, 0], () => channel(-1.428, -1.340, 0.480, 0.533, 0.019));
-  run([W, 0.33, 0.29, 0], z => channel(-edge([[0, 1.625], [0.29, 1.625], [0.33, 1.617], [W, 1.617]], z), -1.584, 0.528, 0.572, 0.008));
-  run([W, 0], () => channel(-1.912, -1.811, 0.575, FLOOR, 0.021));
-  run([W, 0.23, 0.17, 0.08, 0], z => channel(-edge([[0, 2.187], [0.13, 2.187], [0.17, 2.176], [W, 2.176]], z), -2.140, 0.570, 0.614, 0.010));
-  for (const z of [-0.095, 0.155]) B(rbox(0.097, 0.006, 0.024, 0.002), { p: [-0.9895, 0.4215 + up4(z), z] });          // orejas del 4: ahí cuelga el soporte de la caja
-  B(rbox(0.042, 0.038, 0.146, 0.003), { p: [-1.446, 0.514, 0.005] });                                                    // soporte de atrás del 5
-  for (const z of [-0.162, 0.079]) B(tube([[-1.600, 0.532, z], [-1.566, 0.528, z], [-1.545, 0.518, z * 0.995], [-1.538, 0.508, z]], 0.006, false, 12));   // ganchos del cable del freno de mano, en el 6
+  // el 3 se arquea y se aplana para pasar entre el piso y el motor de partida, y el 4 sobre la cola de la caja (el plano no trae las alturas)
+  run([W, 0.395, 0.350, 0.310, 0.250, 0.200, 0.135, 0.125, 0], z => { const a = edge([[0, 1], [0.20, 1], [0.31, 0.60], [0.395, 0.06], [W, 0]], z), yt = 0.437 + (FLOOR - 0.0006 - 0.437) * a; return channel(-edge([[0, 0.765], [0.125, 0.765], [0.135, 0.757], [0.31, 0.757], [0.395, 0.737], [W, 0.737]], z), -0.711, yt - 0.044 + 0.0285 * a, yt, 0.008); });
+  const up4 = z => 0.057 * edge([[0, 1], [0.15, 1], [0.25, 0.35], [0.33, 0], [W, 0]], z);
+  run([W, 0.33, 0.29, 0.25, 0.20, 0.15, 0.08, 0], z => channel(-edge([[0, 1.072], [0.25, 1.072], [0.32, 1.050], [W, 1.050]], z), -0.992, 0.431 + up4(z), 0.479 + up4(z), 0.014));
+  run([W, 0], () => channel(-1.428, -1.340, 0.503, PISO - 0.0054, 0.019));
+  run([W, 0.33, 0.29, 0], z => channel(-edge([[0, 1.625], [0.29, 1.625], [0.33, 1.617], [W, 1.617]], z), -1.584, 0.512, 0.556, 0.008));
+  run([W, 0], () => channel(-1.912, -1.811, 0.515, FLOOR, 0.021));
+  run([W, 0.23, 0.17, 0.08, 0], z => channel(-edge([[0, 2.187], [0.13, 2.187], [0.17, 2.176], [W, 2.176]], z), -2.140, 0.5155, FLOOR, 0.010));
+  for (const z of [-0.095, 0.155]) B(rbox(0.097, 0.006, 0.024, 0.002), { p: [-0.9895, 0.4315 + up4(z), z] });          // orejas del 4: ahí cuelga el soporte de la caja
+  B(rbox(0.042, 0.038, 0.146, 0.003), { p: [-1.4442, 0.5332, 0.005] });                                                   // soporte de atrás del 5
+  for (const z of [-0.162, 0.079]) B(tube([[-1.600, 0.516, z], [-1.566, 0.512, z], [-1.545, 0.503, z * 0.995], [-1.538, 0.493, z]], 0.006, false, 12));   // ganchos del cable del freno de mano, en el 6
   // travesaño de atrás, bajo el umbral del portalón
-  B(plate(both([[-2.346, 0], [-2.346, 0.577], [-2.396, 0.577], [-2.396, 0.400], [-2.412, 0.355], [-2.430, 0.335], [-2.4370, 0.318], [-2.4370, 0]]), 0.598, 0.602));   // el plano lo dibuja hasta −2,475; aquí termina contra el portalón, que las fotos ponen 3 cm antes
-  B(across([[-0.577, 0.531], [0.577, 0.531], [0.577, 0.600], [-0.577, 0.600]], -2.3525, -2.3565));
-  B(across([[-0.577, 0.531], [0.577, 0.531], [0.577, 0.600], [-0.577, 0.600]], -2.391, -2.395));
-  B(rbox(0.042, 0.004, 1.154, 0.001), { p: [-2.3737, 0.533, 0] });
+  B(plate(both([[-2.346, 0], [-2.346, 0.577], [-2.3912, 0.577], [-2.3912, 0]]), PISO - 0.0072, PISO - 0.0032));
+  B(plate(both([[-2.3900, 0], [-2.3900, 0.577], [-2.396, 0.577], [-2.396, 0.400], [-2.412, 0.355], [-2.430, 0.335], [-2.4370, 0.318], [-2.4370, 0]]), 0.4975, 0.5015));   // el plano lo dibuja hasta −2,475; aquí termina contra el portalón, que las fotos ponen 3 cm antes
+  const y9 = 0.4865;                                                                                                       // su fondo: el más bajo que libra la rueda de repuesto
+  for (const x of [-2.3525, -2.391]) B(across([[-0.577, y9], [0.577, y9], [0.577, PISO - 0.0052], [-0.577, PISO - 0.0052]], x, x - 0.004));
+  B(rbox(0.042, 0.004, 1.154, 0.001), { p: [-2.3737, y9 + 0.002, 0] });
   // brazos de apoyo de la carrocería, por fuera de los largueros
   for (const s of S) for (const [x, w0, w1, z1] of [[-1.256, 0.040, 0.026, 0.590], [-1.4355, 0.015, 0.015, 0.612]]) { const r = railAt(x), z0 = r.zo; B(plate([[x - w0 / 2, z0], [x + w0 / 2, z0], [x + w1 / 2, z1], [x - w1 / 2, z1]].map(([a, z]) => [a, s * z]), r.yt - 0.030, r.yt - 0.004)); }
   { const x = -0.878, r = railAt(x); B(plate([[x - 0.018, -r.zo], [x + 0.018, -r.zo], [x + 0.012, -0.590], [x - 0.012, -0.590]], r.yt - 0.030, r.yt - 0.004)); }

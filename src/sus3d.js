@@ -262,15 +262,19 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   }
   groups.direccion.push(rackL, lever, gear);
 
-  // ════════ ATRÁS: puente rígido bajo los largueros, con los paquetes de resortes por debajo (manual, hojas 16-2 y 16-19) ════════
+  // ════════ ATRÁS: puente rígido bajo los largueros, con los paquetes de resortes por debajo ════════
+  // Hojas y abrazaderas, del manual (16-2 y 16-19). Anclajes, gemelos y curva de la hoja maestra con el furgón quieto: fotos de un furgón gemelo (±1 cm)
   const RA = grp(root, [-WB, RW, 0]);
   for (const o of [DR.axle, ...wheels.slice(2).map(w => w.parent), ...BR.corners.r.flatMap(c => [c.rot, c.plate]), ...BR.axle]) RA.attach(o);
   // tres hojas y, abajo, una más gruesa y recta que sólo trabaja con carga. Puntos en [x, y]; «seat»: centro de la hoja maestra bajo el eje
   const LEAF = { w: 0.05, t: [0.0075, 0.006, 0.007, 0.0128], half: [null, [0.417, 0.421], [0.321, 0.329], [0.275, 0.286]], flat: 0.05, seat: -0.05375, r: 0.01875,
-    F: [-WB + 0.4707, 0.335], R: [-WB - 0.4766, 0.3309], pin: [-WB - 0.4694, 0.4006], L: 0.070 };
+    F: [-1.3500, 0.2715], R: [-2.3030, 0.3395], pin: [-2.2950, 0.4100], L: 0.0709 };
   LEAF.off = LEAF.t.map((t, k) => LEAF.t.slice(0, k).reduce((a, q) => a + q + 0.0003, 0) + t / 2 - LEAF.t[0] / 2);
+  // curva de la hoja maestra en reposo, de la orilla del asiento (u = 0) al ojo (u = 1): adelante va casi plana y sube recién al llegar al ojo; atrás sube
+  // pareja. h: lo que sube, m: pendiente en el ojo. Al moverse la rueda se le suma la flecha de una hoja tomada por una punta
+  const REST = { 1: { y: u => -0.0200 * u ** 2 + 0.04765 * u ** 4, h: 0.02765, m: 0.337 }, [-1]: { y: u => 0.0953 * u ** 1.35, h: 0.0953, m: 0.3116 } };
   // punto donde la hoja maestra toca el ojo y su altura sobre el centro del paquete: en el ojo la hoja sube con ángulo a
-  const touch = (eye, q, xc, ym) => { let a = 0.38, x = eye[0], h = 0; for (let k = 0; k < 3; k++) { x = eye[0] + q * LEAF.r * Math.sin(a); h = eye[1] - LEAF.r * Math.cos(a) - ym; a = Math.atan(2 * h / Math.max(0.2, Math.abs(x - xc) - LEAF.flat)); } return { x, h, L: Math.abs(x - xc) }; };
+  const touch = (eye, q, xc, ym) => { const E = REST[q]; let a = Math.atan(E.m), x = eye[0], h = 0; for (let k = 0; k < 3; k++) { x = eye[0] + q * LEAF.r * Math.sin(a); h = eye[1] - LEAF.r * Math.cos(a) - ym; a = Math.atan(E.m + 1.5 * (h - E.h) / Math.max(0.2, Math.abs(x - xc) - LEAF.flat)); } return { x, h, L: Math.abs(x - xc) }; };
   const rest0 = touch(LEAF.R, -1, -WB, RW + LEAF.seat); LEAF.arc = rest0.L + (2 / 3) * rest0.h ** 2 / (rest0.L - LEAF.flat);
   const RS = {}, STOP = { h: 0.082, plate: RW + 0.082 + VEH.gapR };           // punta de la goma sobre el eje y placa que la recibe
   for (const s of [-1, 1]) {
@@ -287,18 +291,18 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
     // ojo fijo de adelante y su soporte: dos costados que cuelgan del larguero, unidos por delante
     const eye = parent => { for (const [g, k] of [[ring(0.0225, 0.0150, 0.05), 'spring'], [cylZ(0.0149, 0.053, 20), 'rubber'], [cylZ(0.0062, 0.080, 12), 'chrome'], [cylZ(0.0095, 0.009, 6), 'chrome']]) { const m = A('susp_tras', g, k, { parent, ex: null }); if (g.parameters && k === 'chrome' && g.parameters.radialSegments === 6) m.position.z = -s * 0.043; } };
     const eF = grp(root, [LEAF.F[0], LEAF.F[1], z]); eye(eF);
-    const hang = [[-1.3213, 0.434], [-1.3147, 0.367], [-1.3476, 0.3184], [-1.3570, 0.3108], [-1.3693, 0.3085], [-1.3815, 0.3115], [-1.3936, 0.3237], [-1.4147, 0.3855], [-1.4252, 0.417], [-1.4199, 0.450]];
+    const hang = [[-1.2960, 0.452], [-1.2990, 0.310], [-1.3050, 0.2985], [-1.2935, 0.2900], [-1.2945, 0.2795], [-1.3110, 0.2785], [-1.3225, 0.2650], [-1.3320, 0.2500], [-1.3420, 0.2440], [-1.3520, 0.2430], [-1.3630, 0.2475], [-1.3720, 0.2580], [-1.3810, 0.2730], [-1.4000, 0.3050], [-1.4120, 0.3300], [-1.4240, 0.3700], [-1.4260, 0.470]];
     for (const q of [-1, 1]) ST(flank(hang, z + q * 0.0305 - 0.0018, z + q * 0.0305 + 0.0018), 'steel', undefined, { double: true });
-    ST(rbox(0.004, 0.064, 0.062, 0.001), 'steel', [-1.3185, 0.402, z]); ST(rbox(0.004, 0.050, 0.062, 0.001), 'steel', [-1.4200, 0.418, z], { r: [0, 0, -0.12] });
+    ST(rbox(0.0035, 0.132, 0.062, 0.001), 'steel', [-1.2995, 0.378, z]); ST(rbox(0.0035, 0.092, 0.062, 0.001), 'steel', [-1.4240, 0.416, z]);
     // gemelo: dos placas entre el soporte de atrás y el ojo de la hoja maestra
     const shk = grp(root, [LEAF.pin[0], LEAF.pin[1], z]), oval = []; for (let k = 0; k <= 10; k++) { const a = Math.PI * k / 10; oval.push([Math.cos(a) * 0.0195, Math.sin(a) * 0.0195]); } for (let k = 0; k <= 10; k++) { const a = Math.PI + Math.PI * k / 10; oval.push([Math.cos(a) * 0.0195, -LEAF.L + Math.sin(a) * 0.0195]); }
     for (const q of [-1, 1]) A('susp_tras', flank(oval, q * 0.0325 - 0.002, q * 0.0325 + 0.002), 'steel', { parent: shk, ex: null });
     A('susp_tras', ring(0.0200, 0.0150, 0.044), 'steel', { parent: shk, ex: null }); A('susp_tras', cylZ(0.0149, 0.052, 20), 'rubber', { parent: shk, ex: null });
     A('susp_tras', cylZ(0.0062, 0.084, 12), 'chrome', { parent: shk, ex: null }); for (const q of [-1, 1]) A('susp_tras', cylZ(0.0095, 0.007, 6), 'chrome', { parent: shk, p: [0, 0, q * 0.0385], ex: null });
     const eR = grp(root, [LEAF.R[0], LEAF.R[1], z]); eye(eR);
-    for (const q of [-1, 1]) ST(flank([[-2.2627, 0.522], [-2.2824, 0.4030], [-2.2905, 0.3880], [-2.3094, 0.3815], [-2.3280, 0.3880], [-2.3376, 0.4030], [-2.3416, 0.520]], z + q * 0.0245 - 0.0018, z + q * 0.0245 + 0.0018), 'steel', undefined, { double: true });
-    ST(loft([[-2.2627, 0.520], [-2.2824, 0.4035]].map(([x, y]) => [[x + 0.002, y, z - 0.026], [x - 0.0015, y, z - 0.026], [x - 0.0015, y, z + 0.026], [x + 0.002, y, z + 0.026]])), 'steel', undefined, { double: true });
-    ST(loft([[-2.3416, 0.520], [-2.3376, 0.4035]].map(([x, y]) => [[x + 0.0015, y, z - 0.026], [x - 0.002, y, z - 0.026], [x - 0.002, y, z + 0.026], [x + 0.0015, y, z + 0.026]])), 'steel', undefined, { double: true });
+    for (const q of [-1, 1]) ST(flank([[-2.2520, 0.466], [-2.2690, 0.4120], [-2.2765, 0.3970], [-2.2950, 0.3905], [-2.3135, 0.3970], [-2.3200, 0.4120], [-2.3240, 0.466]], z + q * 0.0245 - 0.0018, z + q * 0.0245 + 0.0018), 'steel', undefined, { double: true });
+    ST(loft([[-2.2520, 0.465], [-2.2690, 0.4125]].map(([x, y]) => [[x + 0.002, y, z - 0.026], [x - 0.0015, y, z - 0.026], [x - 0.0015, y, z + 0.026], [x + 0.002, y, z + 0.026]])), 'steel', undefined, { double: true });
+    ST(loft([[-2.3240, 0.465], [-2.3200, 0.4125]].map(([x, y]) => [[x + 0.0015, y, z - 0.026], [x - 0.002, y, z - 0.026], [x - 0.002, y, z + 0.026], [x + 0.0015, y, z + 0.026]])), 'steel', undefined, { double: true });
     // sobre el puente: asiento, abrazaderas en U que abrazan el tubo, perno de centro y placa de abajo
     AX(rbox(0.096, 0.016, 0.066, 0.003), 'steel', [0, -0.0415, z]); for (const q of [-1, 1]) { AX(rbox(0.096, 0.040, 0.003, 0.001), 'steel', [0, -0.069, z + q * 0.0315]); AX(rbox(0.050, 0.030, 0.060, 0.004), 'steel', [q * 0.022, -0.028, z], { r: [0, 0, q * 0.55] }); }
     for (const q of [-1, 1]) {
@@ -313,10 +317,10 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
     for (const q of [-1, 1]) A('susp_tras', rbox(0.026, 0.058, 0.004, 0.001), 'steel', { parent: clipG, p: [0, -0.007, q * 0.0275], ex: null });
     A('susp_tras', rbox(0.026, 0.004, 0.058, 0.001), 'steel', { parent: clipG, p: [0, -0.036, 0], ex: null }); A('susp_tras', cylZ(0.0040, 0.068, 10), 'chrome', { parent: clipG, p: [0, 0.0135, 0], ex: null });
     // amortiguador: delante del puente e inclinado hacia adelante; abajo toma la placa de las abrazaderas y arriba, un perno que cruza el larguero
-    const lo = V(0.0631, -0.1000, s * 0.383), up = V(-1.688, 0.5365, s * 0.383), DT = (geo, kind, p, o = {}) => A('amort_tras', geo, kind, { p, ...o });
-    DT(ring(0.0150, 0.0062, 0.032), 'dark', lo.toArray(), { parent: RA }); DT(cylZ(0.0100, 0.034, 16), 'rubber', lo.toArray(), { parent: RA }); DT(cylZ(0.0058, 0.062, 12), 'chrome', [lo.x, lo.y, s * 0.386], { parent: RA }); DT(cylZ(0.0095, 0.009, 6), 'chrome', [lo.x, lo.y, s * 0.361], { parent: RA });
-    DT(ring(0.0150, 0.0062, 0.032), 'dark', up.toArray()); DT(cylZ(0.0100, 0.034, 16), 'rubber', up.toArray()); DT(cylZ(0.0062, 0.140, 12), 'chrome', [up.x, up.y, s * 0.424]);
-    DT(cylZ(0.0100, 0.014, 16), 'steel', [up.x, up.y, s * 0.4060]); DT(cylZ(0.0095, 0.009, 6), 'chrome', [up.x, up.y, s * 0.3605]); DT(cylZ(0.0100, 0.007, 6), 'chrome', [up.x, up.y, s * 0.4855]);
+    const lo = V(0.0631, -0.1000, s * 0.379), up = V(-1.688, 0.5365, s * 0.379), DT = (geo, kind, p, o = {}) => A('amort_tras', geo, kind, { p, ...o });
+    DT(ring(0.0150, 0.0062, 0.032), 'dark', lo.toArray(), { parent: RA }); DT(cylZ(0.0100, 0.034, 16), 'rubber', lo.toArray(), { parent: RA }); DT(cylZ(0.0058, 0.066, 12), 'chrome', [lo.x, lo.y, s * 0.384], { parent: RA }); DT(cylZ(0.0095, 0.009, 6), 'chrome', [lo.x, lo.y, s * 0.357], { parent: RA });
+    DT(ring(0.0150, 0.0062, 0.032), 'dark', up.toArray()); DT(cylZ(0.0100, 0.034, 16), 'rubber', up.toArray()); DT(cylZ(0.0062, 0.144, 12), 'chrome', [up.x, up.y, s * 0.422]);
+    DT(cylZ(0.0100, 0.018, 16), 'steel', [up.x, up.y, s * 0.4040]); DT(cylZ(0.0095, 0.009, 6), 'chrome', [up.x, up.y, s * 0.3565]); DT(cylZ(0.0100, 0.007, 6), 'chrome', [up.x, up.y, s * 0.4855]);
     const body = D('amort_tras', cylZ(0.0160, 0.196, 20).translate(0, 0, 0.111), 'dark', { cut: 'xray' }), cover = D('amort_tras', cylZ(0.0200, 0.206, 22).translate(0, 0, 0.116), 'dark', { cut: 'xray' }), srod = D('amort_tras', cylZ(0.0060, 0.230, 12).translate(0, 0, 0.125), 'chrome', {});
     // tope de goma sobre el puente; bajo el larguero, el cajón con la placa que lo recibe
     const stop = D('topes', lathe([[0.0225, 0], [0.0215, 0.006], [0.0170, 0.030], [0.0135, 0.0425], [0.0085, 0.0478], [0.0002, 0.0495]], 24), 'rubber', { parent: RA, p: [0, STOP.h - 0.0495, z] });
@@ -447,7 +451,7 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
       }
       const tF = touch(LEAF.F, 1, xc, ym);
       R.eR.position.set(eR[0], eR[1], R.z); R.shk.rotation.z = Math.asin((eR[0] - LEAF.pin[0]) / LEAF.L);
-      const rise = (x, k) => { const q = x > xc ? tF : tR, v = Math.max(0, Math.abs(x - xc) - LEAF.flat), y = q.h * (v / (q.L - LEAF.flat)) ** 2; return k < 3 ? y : Math.min(y, 0.016 * (v / 0.23) ** 2); };   // la de abajo guarda su forma hasta que las otras la alcanzan
+      const rise = (x, k) => { const f = x > xc, q = f ? tF : tR, E = REST[f ? 1 : -1], v = Math.max(0, Math.abs(x - xc) - LEAF.flat), u = v / (q.L - LEAF.flat), y = E.y(u) + (q.h - E.h) * (1.5 * u * u - 0.5 * u ** 3); return k < 3 ? y : Math.min(y, 0.016 * (v / 0.23) ** 2); };   // la de abajo guarda su forma hasta que las otras la alcanzan
       for (const { m, N, k } of R.leaves) {
         const pos = m.geometry.attributes.position.array, t = LEAF.t[k] / 2, w = LEAF.w / 2;
         const xa = k === 0 ? tR.x : xc - LEAF.half[k][1], xb = k === 0 ? tF.x : xc + LEAF.half[k][0];

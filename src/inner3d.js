@@ -7,6 +7,7 @@ import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModif
 import { halfW, xRear, WIN } from './body3d.js';
 import { flank, loft, smooth, outward } from './frame3d.js';
 import { DECK, fillet } from './shift3d.js';
+import { PISO } from './geom.js';
 
 const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), S = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 export const FRAME = 0.036, DOOR_D = 0.042, SLIDE_D = 0.038, SLIDE_LOW = 0.0215;                    // de la lata de afuera a la cara interior: pilares, puerta delantera y corredera
@@ -17,13 +18,14 @@ const dense = (P, st = 0.035) => P.flatMap((p, i) => { const q = P[(i + 1) % P.l
 // el de la puerta delantera sigue la junta de afuera unos 3 cm más adentro; abajo rodea el paso de rueda
 export const DOOR = dense(fillet([[-0.437, 0.669], [-0.437, 1.120], [-0.414, 1.215], [-0.414, 1.632], [0.080, 1.635], [0.277, 1.460], [0.428, 1.301], [0.512, 1.148], [0.541, 1.060], [0.555, 0.960], [0.557, 0.870], [0.553, 0.760], [0.546, 0.640], [0.534, 0.540], [0.521, 0.470],
   [0.345, 0.470], [0.322, 0.532], [0.284, 0.585], [0.235, 0.624], [0.180, 0.648], [0.110, 0.663], [0.030, 0.668]], [0.055, 0.06, 0.06, 0.028, 0.06, 0.06, 0.05, 0.05, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.030, 0.016, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03], 5));
-export const SLIDE = fillet([[-0.546, 0.470], [-0.546, 1.622], [-1.444, 1.622], [-1.438, 0.470]], [0.050, 0.055, 0.055, 0.050], 7);
-// el del portalón, visto de atrás [z, y]: se angosta entre los focos
-export const GATE = fillet([[-0.490, 0.606], [-0.490, 1.010], [-0.528, 1.100], [-0.530, 1.180], [-0.512, 1.320], [-0.484, 1.480], [-0.452, 1.648], [0.452, 1.648], [0.484, 1.480], [0.512, 1.320], [0.530, 1.180], [0.528, 1.100], [0.490, 1.010], [0.490, 0.606]], [0.045, 0.05, 0.04, 0.05, 0.05, 0.05, 0.055, 0.055, 0.05, 0.05, 0.05, 0.04, 0.05, 0.045], 6);
+export const SLIDE = fillet([[-0.546, 0.416], [-0.546, 1.622], [-1.444, 1.622], [-1.438, 0.416]], [0.050, 0.055, 0.055, 0.050], 7);
+// el del portalón, visto de atrás [z, y]: se angosta entre los focos. De la orilla de arriba al cerrojo hay 1.215 mm (hoja 19-15 del manual); la goma de abajo, de fotos
+export const GATE = fillet([[-0.490, 0.536], [-0.490, 1.010], [-0.528, 1.100], [-0.530, 1.180], [-0.512, 1.320], [-0.484, 1.480], [-0.442, 1.700], [0.442, 1.700], [0.484, 1.480], [0.512, 1.320], [0.530, 1.180], [0.528, 1.100], [0.490, 1.010], [0.490, 0.536]], [0.045, 0.05, 0.04, 0.05, 0.05, 0.05, 0.055, 0.055, 0.05, 0.05, 0.05, 0.04, 0.05, 0.045], 6);
 
 // ════════ superficies ════════
 export const onSideIn = s => (x, y, d) => [x, y, s * (halfW(x, y) - d)];         // a la profundidad d por dentro de la lata del costado s
-export const onRearIn = (z, y, d) => [xRear(y) + d, y, z];                       // lo mismo, detrás de la cara trasera
+export const slim = y => 1 - 0.6 * S((y - 1.600) / 0.100);                       // el portalón y su marco se adelgazan arriba, donde van las bisagras
+export const onRearIn = (z, y, d) => [xRear(y) + d * slim(y), y, z];             // lo mismo que onSideIn, detrás de la cara trasera
 const area = P => P.reduce((t, p, i) => { const q = P[(i + 1) % P.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 // contorno corrido hacia adentro (d > 0) o hacia afuera
 export function inset(P, d) {
@@ -76,8 +78,9 @@ const cut = (P, a, b) => { const i = P.findIndex(a), j = P.findIndex(b); return 
 // ════════ filas del casco, de la esquina de abajo adelante a la de abajo atrás, cada 2 cm ════════
 // cada una trae el centro del borde redondeado (x, y), hacia dónde mira afuera (nx, ny), su radio R, el ancho plano M, el abombado A y el grueso t
 function shellRows({ PROF, Q, Rr, MID, Ab }) {
-  const T = { front: 0.036, cowl: 0.032, ws: 0.024, roof: 0.034, rw: 0.050, rear: 0.050 }, i0 = PROF.findIndex(p => p.tag === 'front' && p.y > 0.47) - 1, i1 = PROF.findIndex((p, i) => p.tag === 'rear' && p.y < 0.61);
+  const T = { front: 0.036, cowl: 0.032, ws: 0.024, roof: 0.034, rw: 0.050, rear: 0.050 }, i0 = PROF.findIndex(p => p.tag === 'front' && p.y > 0.47) - 1, i1 = PROF.findIndex((p, i) => p.tag === 'rear' && p.y < 0.51);
   let t = PROF.map(p => T[p.tag] ?? 0.036); for (let k = 0; k < 3; k++) t = t.map((v, i) => (i <= i0 || i >= i1 ? v : (t[i - 1] + 2 * v + t[i + 1]) / 4));
+  t = t.map((v, i) => { const p = PROF[i]; if (p.x > -2.12 || p.y < 1.60) return v; const k = clamp((-2.12 - p.x) / 0.07, 0, 1); return lerp(v, 0.050 * slim(p.y) * Math.max(0.5, Math.abs(Q[i].nx)), k); });
   const out = [], at = i => ({ x: Q[i].x, y: Q[i].y, nx: Q[i].nx, ny: Q[i].ny, R: Rr[i], M: MID[i], A: Ab[i], t: t[i], tag: PROF[i].tag });
   for (let i = i0; i < i1; i++) { const a = at(i), b = at(i + 1), n = Math.max(1, Math.ceil(Math.hypot(PROF[i + 1].x - PROF[i].x, PROF[i + 1].y - PROF[i].y) / 0.022)); for (let k = 0; k < n; k++) { const r = {}; for (const q of ['x', 'y', 'nx', 'ny', 'R', 'M', 'A', 't']) r[q] = lerp(a[q], b[q], k / n); const L = Math.hypot(r.nx, r.ny); r.nx /= L; r.ny /= L; r.tag = b.tag; out.push(r); } }
   out.push(at(i1)); return out;
@@ -102,7 +105,7 @@ export function buildInner(ctx, I, BD) {
   const B = (geo, kind = 'floorp', cat = 'paint', o = {}) => ctx.add('carroceria', geo, kind, { parent: BD.body, body: cat, ex: null, ...o });   // va pegada a la carrocería
   const R = shellRows(BD.shell), k1 = R.findIndex(r => r.tag === 'roof'), DO = inset(DOOR, -0.006), c0 = R.map(r => crossing(DO, r)), k0 = c0.findIndex(c => c !== null); for (let k = 0; k < k0; k++) c0[k] = c0[k0];
   const onRow = (r, c) => [r.x + r.nx * c, r.y + r.ny * c], zRow = (r, c) => (c < 0 ? halfW(...onRow(r, c)) - FRAME : r.M + (r.R - FRAME) * Math.sqrt(Math.max(0, 1 - (c / (r.R - r.t)) ** 2)));   // punto de la cara interior a la distancia c del centro del borde
-  const kr = R.findIndex(r => r.tag === 'roof' && r.x < -2.115), kh = R.length - 1 - R.slice().reverse().findIndex(r => r.x < -1 && r.y + r.ny * (r.R - r.t) > 1.662);                   // fin del techo recto y comienzo de la cara trasera
+  const kr = R.findIndex(r => r.tag === 'roof' && r.x < -2.115), kh = R.length - 1 - R.slice().reverse().findIndex(r => r.x < -1 && r.y + r.ny * (r.R - r.t) > 1.7095);                   // fin del techo recto y comienzo de la cara trasera
   const lip = (P, map, d, t = 0.013) => B(roll(P, [[-0.0060, d], [-0.0024, d - 0.0008], [-0.0004, d - 0.0036], [0, d - 0.0075], [0.0004, d - t]], map));  // orilla de un vano
 
   for (const s of [1, -1]) {
@@ -119,17 +122,18 @@ export function buildInner(ctx, I, BD) {
     // ——— costado: franja del techo, pilar del medio y pilar de la corredera, con el hueco que tapa el forro de la carga ———
     const top = R.slice(k1).map(r => [r.x, r.y]), tip = onRow(R[k1], c0[k1]), O2 = inset(SLIDE, -0.006);
     const dTop = cut(DO, p => p[0] < -0.400 && p[1] > 0.70, p => p[0] > tip[0] && p[1] > 1.45).filter(p => p[1] > 0.70 && p[0] < tip[0] - 0.004);
-    const slide = cut(O2, p => p[1] > 0.625 && p[0] > -0.6, p => p[1] < 0.625 && p[0] < -1.3).filter(p => p[1] > 0.625);
-    const comb = [tip, ...top, [top[top.length - 1][0], 0.624], [-1.432, 0.624], ...slide.reverse(), [-0.540, 0.624], [-0.431, 0.624], ...dTop];
+    const PL = PISO + 0.0035, ARCO = [[-2.1180, PL], [-2.0820, 0.6000], [-2.0300, 0.6400], [-1.9600, 0.6560], [-1.8800, 0.6605], [-1.7800, 0.6590], [-1.7140, 0.6430], [-1.6560, 0.6060], [-1.6180, PL]];      // PL: a ras del piso; ARCO: por dentro del paso de rueda
+    const slide = cut(O2, p => p[1] > PL + 0.001 && p[0] > -0.6, p => p[1] < PL + 0.001 && p[0] < -1.3).filter(p => p[1] > PL + 0.001);
+    const comb = [tip, ...top.filter(p => p[1] > PL), [top[top.length - 1][0], PL], ...ARCO, [-1.432, PL], ...slide.reverse(), [-0.540, PL], [-0.431, PL], ...dTop];
     const felt = fillet([[-1.552, 0.905], [-1.552, 1.590], [-2.180, 1.578], [-2.228, 1.540], [-2.282, 1.370], [-2.300, 1.000], [-2.300, 0.905]], 0.03);
     B(sheet(comb, [felt], M, FRAME, 0.10));
     lip(SLIDE, M, FRAME);
     // bajo el piso: pie del pilar del medio, zócalo y pie del pilar de atrás, en una chapa que dobla hacia adentro en la orilla de abajo (láminas 90 y 93)
-    { const lw = O2.filter(p => p[1] < 0.624), U = [[-0.431, 0.6240], [-0.431, 0.4020], [-1.5150, 0.4020], [-1.5440, 0.4160], [-1.5680, 0.4550], [-1.5880, 0.5130], [-1.6180, 0.5650], [-1.6550, 0.6040], [-1.6800, 0.6240], [-1.4325, 0.6240], ...lw.filter(p => p[0] < -1), ...lw.filter(p => p[0] > -1), [-0.5400, 0.6240]];
+    { const lw = O2.filter(p => p[1] < PL), U = [[-0.431, PL], [-0.431, 0.4020], [-1.5150, 0.4020], [-1.5440, 0.4160], [-1.5680, 0.4550], [-1.5880, 0.5130], [-1.6180, PL], [-1.4325, PL], ...lw.filter(p => p[0] < -1), ...lw.filter(p => p[0] > -1), [-0.5400, PL]];
       B(sheet(U, [], M, FRAME, 0.10), 'floorp', 'paint', { double: true });
       B(smooth(loft([-0.431, -0.70, -0.98, -1.26, -1.5150].map(x => [[0.6490, 0.4025], [0.6484, 0.3970], [0.6450, 0.3940], [0.6240, 0.3940], [0.6235, 0.4040]].map(([z, y]) => [x, y, s * z])), false, true), 0.6), 'floorp', 'paint', { double: true }); }
     // la corredera sigue hacia abajo, más angosta: su parte de adentro queda por fuera del zócalo y del burlete
-    { const dl = fillet([[-0.5320, 0.4010], [-0.5320, 0.6360], [-1.4535, 0.6360], [-1.4505, 0.4010]], [0.030, 0, 0, 0.030], 5); B(roll(dl, [[-0.0050, 0.0040], [0, 0.0095], [0.0016, 0.0175], [0.0055, SLIDE_LOW]], M), 'floorp', 'paint', { double: true }); B(sheet(inset(dl, 0.0055), [], M, SLIDE_LOW, 0.12), 'floorp', 'paint', { double: true }); }
+    { const dl = fillet([[-0.5320, 0.4010], [-0.5320, PISO + 0.0155], [-1.4535, PISO + 0.0155], [-1.4505, 0.4010]], [0.030, 0, 0, 0.030], 5); B(roll(dl, [[-0.0050, 0.0040], [0, 0.0095], [0.0016, 0.0175], [0.0055, SLIDE_LOW]], M), 'floorp', 'paint', { double: true }); B(sheet(inset(dl, 0.0055), [], M, SLIDE_LOW, 0.12), 'floorp', 'paint', { double: true }); }
     { const F = R.slice(0, k1 + 3), zIn = ([x, y]) => { let b = [9, 0, F[0]]; for (const r of F) { const u = [x - r.x, y - r.y], d = Math.abs(u[0] * r.ny - u[1] * r.nx); if (d < b[0]) b = [d, u[0] * r.nx + u[1] * r.ny, r]; } return x > -0.40 && b[1] > 0 && b[1] < b[2].R - b[2].t ? zRow(b[2], b[1]) : halfW(x, y) - FRAME; };
       const n = DOOR.findIndex(p => p[1] < 0.475 && p[0] > 0.3) + 1; B(grid([[-0.0060, 0], [-0.0024, 0.0008], [-0.0004, 0.0036], [0, 0.0075], [0.0004, 0.0150]].map(([i, d]) => inset(DOOR, i).slice(0, n).map((p, k) => [p[0], p[1], s * (zIn(DO[k]) + d)])))); }   // orilla del vano de la puerta
     // ——— paso de rueda dentro del vano: una pisadera angosta, con su resalte ———
@@ -163,7 +167,7 @@ export function buildInner(ctx, I, BD) {
     { const P = cut(DOOR, p => p[1] < 0.671 && p[0] < -0.33, p => p[1] > 1.628 && p[0] > -0.400), g = cord(P, M, 0.0335, 0.0062, false, 110); B(g, 'trim', 'trim'); B(new THREE.SphereGeometry(0.0062, 12, 8), 'trim', 'trim', { p: M(...P[P.length - 1], 0.0335) }); B(rbox(0.030, 0.016, 0.017, 0.005), 'trim', 'trim', { p: M(...P[0], 0.0345) }); }
 
     // ——— corredera por dentro ———
-    const sl = fillet([[-0.562, 0.634], [-0.562, 1.606], [-1.428, 1.606], [-1.422, 0.634]], [0.030, 0.045, 0.045, 0.030], 5), SH = [fillet([[-0.655, 1.205], [-0.655, 1.540], [-1.345, 1.540], [-1.345, 1.205]], 0.04), fillet([[-0.646, 0.800], [-0.646, 0.985], [-0.745, 0.985], [-0.745, 0.800]], 0.022), fillet([[-0.810, 0.835], [-0.810, 1.040], [-1.080, 1.075], [-1.080, 0.835]], 0.035), fillet([[-1.170, 0.835], [-1.170, 1.070], [-1.330, 1.070], [-1.330, 0.835]], 0.035)];
+    const sl = fillet([[-0.562, PISO + 0.0135], [-0.562, 1.606], [-1.428, 1.606], [-1.422, PISO + 0.0135]], [0.030, 0.045, 0.045, 0.030], 5), SH = [fillet([[-0.655, 1.205], [-0.655, 1.540], [-1.345, 1.540], [-1.345, 1.205]], 0.04), fillet([[-0.646, 0.800], [-0.646, 0.985], [-0.745, 0.985], [-0.745, 0.800]], 0.022), fillet([[-0.810, 0.835], [-0.810, 1.040], [-1.080, 1.075], [-1.080, 0.835]], 0.035), fillet([[-1.170, 0.835], [-1.170, 1.070], [-1.330, 1.070], [-1.330, 0.835]], 0.035)];
     B(roll(sl, [[-0.0240, 0.0100], [-0.0010, 0.0120], [0, 0.0170], [0.0012, 0.0270], [0.0040, 0.0335], [0.0080, 0.0366], [0.0140, SLIDE_D]], M)); B(sheet(inset(sl, 0.0140), SH, M, SLIDE_D, 0.10));
     for (const h of SH) B(roll(h, [[0, SLIDE_D], [0.0012, SLIDE_D - 0.0004], [0.0020, SLIDE_D - 0.0040]], M));
     B(cord(inset(SLIDE, 0.0040), M, 0.0300, 0.0085, true, 90, 8), 'rubber', 'trim');                                                                                    // burlete del vano
@@ -189,7 +193,7 @@ export function buildInner(ctx, I, BD) {
   }
   // ════════ marco del portalón: baja del tapiz al vano y lo rodea; bajo el piso, el escalón donde va el cerrojo ════════
   B(grid([zs(R[kr]).map(z => flatAt(R[kr], z, 0.016)), ...R.slice(kr, kh + 1).map(r => zs(r).map(z => flatAt(r, z, r.t)))]));
-  { const side = R.slice(kh).map(q => [q.M, q.y + q.ny * (q.R - q.t)]), e = side[side.length - 1][0], P = [...side, [e, 0.598], [-e, 0.598], ...side.slice().reverse().map(([z, y]) => [-z, y])], X = onRearIn;
+  { const side = R.slice(kh).map(q => [q.M, q.y + q.ny * (q.R - q.t)]), e = side[side.length - 1][0], P = [...side, [e, 0.5015], [-e, 0.5015], ...side.slice().reverse().map(([z, y]) => [-z, y])], X = onRearIn;
     B(sheet(P, [inset(GATE, -0.006)], X, 0.050, 0.09)); lip(GATE, X, 0.050, 0.016); B(cord(inset(GATE, 0.0035), X, 0.0420, 0.0085, true, 130, 8), 'rubber', 'trim'); }
 }
 

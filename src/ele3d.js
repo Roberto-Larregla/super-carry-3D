@@ -12,7 +12,8 @@ import { lathe } from './engine3d.js';
 import { BODY } from './body3d.js';
 import { LAMP2, PLATE_Z, buildLights } from './lights3d.js';
 import { buildWiper } from './wiper3d.js';
-import { sideRun, trunkRun, tailRun, TRUNK, COLUMN } from './geom.js';
+import { sideRun, trunkRun, tailRun, TRUNK, COLUMN, PISO } from './geom.js';
+import { railAt } from './frame3d.js';
 import { elecInit, elecStep, elecSolve, crankAt, startCheck, FUSES } from './elecsim.js';
 
 const FB = new THREE.Vector3(0.400, 0.806, -0.526);        // caja de fusibles (foto)
@@ -91,7 +92,7 @@ export function buildElectric(ctx, { eng, E, BD, BAT, BATP, COIL }) {
   A('antena', cylY(0.012, 0.03, 12), 'dark', { p: [ANT0.x, ANT0.y - 0.005, ANT0.z], r: [0, 0, 0.55] }); A('antena', tube([[ANT0.x, ANT0.y - 0.008, ANT0.z], [ANT0.x - 0.025, ANT0.y - 0.019, ANT0.z + 0.024]], 0.0085, false, 4), 'dark');   // base con su pie
   A('antena', new THREE.SphereGeometry(0.005, 8, 6), 'chrome', { p: ANT1.toArray() });
   // fusible principal (eslabón fusible del manual) junto al borne positivo de la batería
-  const MF = V(BAT.x + 0.168, BAT.y + 0.088, BAT.z + 0.020);
+  const MF = V(-0.9300, 0.5200, -0.0300);
   A('fusible_principal', rbox(0.05, 0.03, 0.035, 0.005), 'plastic', { p: MF.toArray() });
   A('fusible_principal', rbox(0.04, 0.008, 0.026, 0.003), 'fuseR', { p: [MF.x, MF.y + 0.018, MF.z] });
 
@@ -109,7 +110,7 @@ export function buildElectric(ctx, { eng, E, BD, BAT, BATP, COIL }) {
   // el mazo sale de la caja de fusibles hacia el rincón de adelante y sigue pegado a la lata (geom.js): d corre cada cable de lado
   const SR = (z, h) => sideRun(z, h).map(P3), UPL = d => [V(0.432, 0.741, -0.530 + d * 0.4), V(0.490, 0.746, -0.550 + d), V(0.558, 0.740, -0.567 + d), V(0.588, 0.720, -0.578 + d)];
   const ROUTES = {
-    feed: [MF, V(BAT.x + 0.26, 0.575, -0.22), V(-0.76, 0.565, -0.42), V(-0.58, 0.610, -0.575), V(-0.38, 0.715, -0.605), V(-0.02, 0.712, -0.603), V(0.060, 0.709, -0.5920), ...SR(-0.5790).reverse(), ...UPL(0).reverse(), fbBot],   // sobre el larguero y por el costado de la cabina, hasta la caja de fusibles
+    feed: [MF, V(-0.945, 0.513, -0.080), V(-0.935, 0.506, -0.170), V(-0.900, 0.500, -0.290), V(-0.850, 0.492, -0.385), V(-0.790, 0.490, -0.438), V(-0.700, 0.519, -0.528), V(-0.620, 0.546, -0.582), V(-0.575, 0.592, -0.594), V(-0.470, 0.660, -0.604), V(-0.38, 0.715, -0.605), V(-0.02, 0.712, -0.603), V(0.060, 0.709, -0.5920), ...SR(-0.5790).reverse(), ...UPL(0).reverse(), fbBot],   // sobre el larguero y por el costado de la cabina, hasta la caja de fusibles
     dashR: [fbTop, V(0.440, 0.884, -0.531), V(0.490, 0.890, -0.520), V(0.527, 0.925, -0.500), V(0.5475, 0.962, -0.450), V(0.548, 0.969, -0.392), V(0.543, 0.966, -0.345), V(0.539, 0.972, -0.300), V(0.538, 0.973, -0.260), V(0.530, 0.984, -0.233), V(0.522, 0.990, -0.205), V(0.549, 0.974, -0.146), V(0.558, 0.956, -0.078), V(0.549, 0.931, -0.010), V(0.547, 0.922, 0.061), V(0.544, 0.927, 0.133), V(0.549, 0.941, 0.203), V(0.565, 0.925, 0.272), V(0.578, 0.908, 0.341), V(0.589, 0.889, 0.409), headR.clone().add(V(-0.05, 0, 0))],
     dashL: [fbTop, V(0.471, 0.862, -0.520), V(0.530, 0.859, -0.500), headL.clone().add(V(-0.05, 0, 0))],
     turnF: [V(0.571, 0.917, 0.305), V(0.575, 0.86, 0.345), V(0.6, 0.62, 0.4), turnFR.clone().add(V(-0.03, 0, 0))],
@@ -121,9 +122,9 @@ export function buildElectric(ctx, { eng, E, BD, BAT, BATP, COIL }) {
     techo2: [V(0.230, 1.630, 0.496), V(0.180, 1.655, 0.505), V(0.110, 1.680, 0.514), V(0, 1.702, 0.527), V(-0.100, 1.712, 0.532), V(-0.340, 1.714, 0.540), V(-0.410, 1.722, 0.533), V(-0.436, 1.745, 0.480), V(-0.440, 1.7525, 0.400), V(-0.445, 1.7655, 0.200), V(-0.465, 1.7720, 0.060), V(-0.560, 1.7720, 0.020), V(-0.950, 1.7710, 0.018), V(-1.320, 1.7695, 0.018), V(LAMP2.x + 0.012, 1.7680, 0.012), V(LAMP2.x + 0.006, 1.7540, 0.008)],
     rear: [fbBot, ...UPL(-0.0125), ...SR(-0.5905, 0.0076), V(0.066, 0.716, -0.6060), V(0.010, 0.729, -0.6165), V(-0.250, 0.729, -0.6165), ...trunkRun(0).map(P3), ...tailRun(-1).map(P3), tailL.clone().add(V(0.028, -0.055, 0.004)), tailL.clone().add(V(0.028, -0.012, 0.004))],
     rearR: [P3(TRUNK[TRUNK.length - 1]), ...tailRun(1).map(P3), tailR.clone().add(V(0.028, -0.055, -0.004)), tailR.clone().add(V(0.028, -0.012, -0.004))],
-    eng: [fbBot, ...UPL(0.0110), ...SR(-0.5672, 0.0076), V(0.076, 0.716, -0.562), V(0.067, 0.726, -0.500), V(0.064, 0.728, -0.441), V(0.061, 0.728, -0.368), V(0.037, 0.737, -0.299), V(0.014, 0.755, -0.232), V(-0.060, 0.760, -0.188), V(-0.164, 0.754, -0.119), V(-0.288, 0.731, -0.060), V(-0.373, 0.700, 0.006), V(-0.445, 0.677, 0.059), V(-0.560, 0.640, 0.114), V(-0.640, 0.607, 0.140), V(-0.700, 0.6020, 0.158), V(-0.750, 0.6010, 0.165), V(-0.776, 0.586, 0.168), V(-0.788, 0.555, 0.174), coil.clone().add(V(0, 0.010, -0.002)), coil],   // por el costado de la cabina hasta dentro de la caja de los asientos; pasa por encima del motor, bajo los asientos
+    eng: [fbBot, ...UPL(0.0110), ...SR(-0.5672, 0.0076), V(0.076, 0.716, -0.562), V(0.067, 0.726, -0.500), V(0.064, 0.728, -0.441), V(0.061, 0.728, -0.368), V(0.037, 0.737, -0.299), V(0.014, 0.755, -0.232), V(-0.060, 0.760, -0.188), V(-0.164, 0.754, -0.119), V(-0.288, 0.731, -0.060), V(-0.373, 0.700, 0.006), V(-0.445, 0.677, 0.059), V(-0.545, 0.638, 0.110), V(-0.590, 0.586, 0.128), V(-0.625, 0.5480, 0.142), V(-0.700, 0.5335, 0.157), V(-0.750, 0.5270, 0.159), V(-0.774, 0.5200, 0.160), V(-0.788, 0.5060, 0.172), coil.clone().add(V(0, 0.010, -0.002)), coil],   // por el costado de la cabina hasta dentro de la caja de los asientos; pasa por encima del motor, bajo los asientos
     alt: [V(-0.300, 0.735, -0.040), V(-0.274, 0.702, 0.025), V(-0.255, 0.659, 0.069), V(-0.249, 0.622, 0.082), altB.clone().add(V(0, 0, -0.004))],
-    altB: [altB, V(-0.250, 0.616, 0.113), V(-0.271, 0.670, 0.059), V(-0.307, 0.711, 0.020), V(-0.367, 0.700, 0.037), V(-0.448, 0.661, 0.065), V(-0.536, 0.638, 0.054), V(-0.627, 0.594, -0.006), V(-0.680, 0.558, -0.055), V(-0.702, 0.538, -0.094), starter],
+    altB: [altB, V(-0.250, 0.616, 0.113), V(-0.271, 0.670, 0.059), V(-0.307, 0.711, 0.020), V(-0.367, 0.700, 0.037), V(-0.448, 0.661, 0.065), V(-0.536, 0.638, 0.054), V(-0.590, 0.6125, 0.018), V(-0.607, 0.592, 0.002), V(-0.620, 0.564, -0.018), V(-0.642, 0.5490, -0.038), V(-0.674, 0.5410, -0.068), V(-0.702, 0.5340, -0.094), starter],
     spkL: [V(RADIO.x + 0.1625, RADIO.y, RADIO.z - 0.06), V(0.552, 1.005, -0.150), V(0.545, 1.014, -0.219), V(0.529, 1.010, -0.288), V(0.541, 0.994, -0.357), V(0.547, 0.988, -0.428), V(0.544, 0.960, -0.493), V(0.542, 0.911, -0.545), V(0.550, 0.856, -0.589), V(0.560, 0.780, -0.614), V(0.542, 0.715, -0.6400), V(0.500, 0.662, -0.652), V(0.462, 0.622, -0.658), SPK[0].clone().add(V(0.037, 0.004, -0.026))],   // por detrás del tablero, el pilar y dentro de la puerta
     spkR: [V(RADIO.x + 0.1625, RADIO.y, RADIO.z + 0.06), V(0.529, 0.944, 0.095), V(0.531, 0.905, 0.155), V(0.544, 0.874, 0.218), V(0.554, 0.831, 0.275), V(0.556, 0.788, 0.332), V(0.556, 0.774, 0.402), V(0.556, 0.774, 0.474), V(0.556, 0.775, 0.545), V(0.560, 0.780, 0.614), V(0.542, 0.715, 0.6400), V(0.500, 0.662, 0.652), V(0.462, 0.622, 0.658), SPK[1].clone().add(V(0.037, 0.004, 0.026))],
     radio: [fbTop, V(0.442, 0.876, -0.541), V(0.495, 0.884, -0.530), V(0.536, 0.930, -0.507), V(0.5565, 0.970, -0.450), V(0.557, 0.978, -0.392), V(0.551, 0.975, -0.345), V(0.546, 0.982, -0.300), V(0.545, 0.987, -0.260), V(0.535, 1.004, -0.215), V(0.522, 1.021, -0.158), V(0.543, 1.016, -0.091), V(RADIO.x + 0.17, RADIO.y + 0.01, RADIO.z)],
@@ -131,15 +132,15 @@ export function buildElectric(ctx, { eng, E, BD, BAT, BATP, COIL }) {
     bat: BATP.map(P3),   // el cable rojo de van3d.js
   };
   const WIREK = { feed: ['wireR', 0.005, 'e_feed'], dashR: ['wire', 0.006, 'e_dash'], dashL: ['wire', 0.005, 'e_dash'], turnF: ['wire', 0.003, 'e_dash'], turnFL: ['wire', 0.003, 'e_dash'], horn: ['wire', 0.003, 'e_horn'],
-    wiper: ['wire', 0.003, 'e_wiper'], techo: ['wire', 0.0028, 'e_roof'], techo2: ['wire', 0.0024, 'e_roof'], rear: ['wire', 0.006, 'e_rear'], rearR: ['wire', 0.004, 'e_rear'], eng: ['wire', 0.006, 'e_eng'], alt: ['wire', 0.003, 'e_eng'], altB: ['wireR', 0.004, 'e_altb'],
+    wiper: ['wire', 0.003, 'e_wiper'], techo: ['wire', 0.0028, 'e_roof'], techo2: ['wire', 0.0024, 'e_roof'], rear: ['wire', 0.0048, 'e_rear'], rearR: ['wire', 0.004, 'e_rear'], eng: ['wire', 0.006, 'e_eng'], alt: ['wire', 0.003, 'e_eng'], altB: ['wireR', 0.004, 'e_altb'],
     spkL: ['wire', 0.0025, 'e_spk'], spkR: ['wire', 0.0025, 'e_spk'], radio: ['wire', 0.003, 'e_radio'], ant: ['dark', 0.0025, 'e_ant'] };
   for (const [k, [kind, r, pr]] of Object.entries(WIREK)) if (k !== 'rear') A('arnes', tube(ROUTES[k].map(P3), r, false, 60), kind, { press: pr });
   // el de atrás va entero hasta la bifurcación y de ahí sigue más delgado a cada foco; abrazaderas sobre el larguero y goma donde sube por el piso
   { const N = ROUTES.rear.length - tailRun(-1).length - 2, [kind, r, pr] = WIREK.rear, tail = [P3(TRUNK[TRUNK.length - 1]), ...ROUTES.rear.slice(N)];
     A('arnes', tube(ROUTES.rear.slice(0, N), r, false, 190), kind, { press: pr }); A('arnes', tube(tail, 0.0040, false, 60), kind, { press: pr });
-    for (const [x, y, z] of [TRUNK[11], TRUNK[12], TRUNK[15]]) { A('arnes', rbox(0.0120, 0.0160, 0.0170, 0.004), 'dark', { p: [x, y - 0.0004, z] }); A('arnes', rbox(0.0080, 0.0030, 0.0260, 0.001), 'dark', { p: [x, y - 0.0066, z + 0.0020] }); }
-    for (const [x, y, z, w] of [[-1.862, 0.5702, -0.3850, 0], [-2.163, 0.5662, -0.3850, 0]]) A('arnes', rbox(0.0120, 0.0140, 0.0150, 0.004), 'dark', { p: [x, y - w, z] });
-    for (const s of [1, -1]) { A('arnes', new THREE.TorusGeometry(0.0078, 0.0028, 8, 22).rotateX(Math.PI / 2), 'rubber', { p: [-2.3062, 0.6205, s * 0.6460] }); A('arnes', cylY(0.0072, 0.0030, 20), 'rubber', { p: [-2.3062, 0.6205, s * 0.6460] }); }
+    for (const [x, y, z] of [TRUNK[14], TRUNK[19], TRUNK[24]]) { A('arnes', rbox(0.0120, 0.0160, 0.0170, 0.004), 'dark', { p: [x, y - 0.0004, z] }); A('arnes', rbox(0.0080, 0.0030, 0.0260, 0.001), 'dark', { p: [x, y - 0.0066, z + 0.0020] }); }
+    for (const [x, y, z, w] of [[-1.862, 0.5075, -0.4045, 0]]) A('arnes', rbox(0.0120, 0.0140, 0.0150, 0.004), 'dark', { p: [x, y - w, z] });
+    for (const s of [1, -1]) { A('arnes', new THREE.TorusGeometry(0.0078, 0.0028, 8, 22).rotateX(Math.PI / 2), 'rubber', { p: [-2.3070, PISO, s * 0.6455] }); A('arnes', cylY(0.0072, 0.0030, 20), 'rubber', { p: [-2.3070, PISO, s * 0.6455] }); for (const z of [railAt(-2.309).zi - 0.001, railAt(-2.309).zo + 0.001]) A('arnes', new THREE.TorusGeometry(0.0150, 0.0072, 8, 26), 'rubber', { p: [-2.3090, 0.5087, s * z] }); }
     // cable de la luz de patente (54.31): sube por dentro del pilar derecho, cruza arriba al portalón y baja por su marco
     const q = (y, d) => [xRear(y) + d, y], pil = y => [xRear(y) + 0.062, y, halfW(xRear(y) + 0.062, y) - 0.0200], por = (y, z, d = 0.0190) => [q(y, d)[0], y, z];
     A('arnes', tube([ROUTES.rearR[ROUTES.rearR.length - 4], pil(0.81), pil(0.90), pil(1.10), pil(1.25), pil(1.40), pil(1.53), [-2.255, 1.6250, 0.4880], [-2.236, 1.6600, 0.4500], [-2.249, 1.6640, 0.4260], por(1.632, 0.4150), por(1.55, 0.4210), por(1.40, 0.4530), por(1.25, 0.4860), por(1.16, 0.4920), por(1.115, 0.4600), por(1.085, 0.3300), por(1.068, 0.2100), por(1.048, 0.1450), por(1.028, 0.1130, 0.0120), [xRear(1.0) + 0.0090, 1.0060, PLATE_Z]].map(P3), 0.0022, false, 190), kind, { press: pr });

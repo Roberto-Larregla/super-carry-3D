@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
 import { WB, RW, PCD, STUD0 } from './geom.js';
 import { tireGeo } from './tire3d.js';
-import { flank } from './frame3d.js';
+import { flank, fold, loft, outward, smooth } from './frame3d.js';
 
 export const BODY = {
   HW: 0.685,      // medio ancho de los costados bajo la cintura (fotos: 1,34–1,37 m en los extremos; ficha UK: 1,40 m)
@@ -21,6 +21,7 @@ export const BODY = {
 export const WIPER_Y = 1.138;   // altura de los ejes de los limpiaparabrisas (foto de frente)
 const R_FRONT = 0.095, R_REAR = 0.075;   // radio de las esquinas verticales del frente y de la cola (fotos 3/4)
 export const RECESS = { y0: 0.822, y1: 0.999, w0: 0.233, w1: 0.286, d: 0.0300 };   // hueco donde va la patente de atrás (foto): alturas, medio ancho abajo y arriba, y hondura (aprox.)
+export const CUT = { y: 0.4870, z: [-0.105, 0.342] };   // recorte del faldón de atrás, tapado por el parachoques: ahí asoma la rueda de repuesto (supuesto: sin él no cabría)
 export const FUEL_LID = { x: -0.40, y: 0.535, z: 1 };   // tapa de bencina (foto 3/4 del lado derecho)
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -46,9 +47,9 @@ export function sideProfile() {
   // vidrio del portalón: de 1,66 a 1,18 m sobre la cara trasera curva
   for (const [x, y] of [[-2.272, 1.664], [-2.281, 1.648], [-2.291, 1.630], [-2.305, 1.592], [-2.320, 1.554], [-2.349, 1.474], [-2.377, 1.394], [-2.396, 1.315], [-2.411, 1.235], [-2.416, 1.208], [-2.420, 1.180]]) P(x, y, 'rw', 'rw');
   P(-2.424, 1.158, 'rear');
-  for (const [x, y] of [[-2.432, 1.076], [-2.4365, 1.036], [-2.4382, RECESS.y1], [-2.439, 0.98], [-2.441, 0.927], [-2.4413, 0.872], [-2.4415, RECESS.y0], [-2.4415, 0.818], [-2.442, 0.748], [-2.442, 0.60], [-2.442, 0.47]]) P(x, y, 'rear');
-  quad([-2.442, 0.432], [-2.442, 0.410], [-2.432, 0.410], 3, 'rear');                                  // orilla de abajo: angosta, porque la rueda de repuesto queda justo detrás
-  P(-2.135, 0.411, 'bot');
+  for (const [x, y] of [[-2.432, 1.076], [-2.4365, 1.036], [-2.4382, RECESS.y1], [-2.439, 0.98], [-2.441, 0.927], [-2.4413, 0.872], [-2.4415, RECESS.y0], [-2.4415, 0.818], [-2.442, 0.748], [-2.442, 0.60], [-2.442, 0.505], [-2.442, CUT.y]]) P(x, y, 'rear');
+  P(-2.442, 0.405, 'rear'); quad([-2.442, 0.405], [-2.442, 0.3835], [-2.432, 0.3835], 3, 'rear');     // orilla de abajo, en las esquinas: fotos de un furgón gemelo (±1 cm)
+  P(-2.135, 0.3845, 'bot');
   // paso de rueda trasero, de atrás hacia adelante (medido)
   for (const [x, y] of [[-2.126, 0.426], [-2.116, 0.465], [-2.101, 0.525], [-2.068, 0.585], [-2.019, 0.625], [-1.96, 0.642], [-1.881, 0.647], [-1.781, 0.645], [-1.722, 0.630], [-1.672, 0.601], [-1.631, 0.561], [-1.601, 0.512], [-1.580, 0.453], [-1.550, 0.400], [-1.505, 0.378]]) P(x, y, 'arch');
   for (const x of [-1.20, -0.90, -0.60, -0.385]) P(x, 0.377, 'bot');
@@ -205,7 +206,8 @@ export function buildBody(ctx) {
     const q = Q[i], R = Rr[i], M = MID[i];
     let b = bArr[i] === null ? recB(i) || (PROF[i].tag === 'cowl' ? cowlB : M * 0.8) : Math.abs(bArr[i]);
     b = Math.min(b, M - 0.014); const br = Math.min(b + 0.022, M - 0.002);
-    const zOf = { '-M': -M, '-br': -br, '-b': -b, '-h': -b / 2, '0': 0, '+h': b / 2, '+b': b, '+br': br, '+M': M };
+    const low = PROF[i].tag === 'rear' && PROF[i].y < CUT.y + 1e-6;
+    const zOf = { '-M': -M, '-br': -br, '-b': -b, '-h': low ? CUT.z[0] : -b / 2, '0': 0, '+h': low ? CUT.z[1] : b / 2, '+b': b, '+br': br, '+M': M };
     const wn = [sideN(q.x, q.y, -1), sideN(q.x, q.y, 1)];
     for (const r of rows) {
       if (r.m) { const z = zOf[r.m], k = R + bulgeAt(i, z); pos.push(q.x + q.nx * k, q.y + q.ny * k, z); nor.push(q.nx, q.ny, 0); continue; }
@@ -223,6 +225,7 @@ export function buildBody(ctx) {
       const a = i * NR + j, b = i2 * NR + j, c = i2 * NR + j + 1, d = i * NR + j + 1;
       const inMid = j >= J['-M'] && j < J['+M'];
       if ((tag === 'bot' || tag === 'arch') && inMid) continue;
+      if (tag === 'rear' && PROF[i].y < CUT.y + 1e-6 && j >= J['-h'] && j < J['+h']) continue;          // recorte para la rueda de repuesto
       if (recB(i) && recB(i2) && j >= J['-b'] && j < J['+b']) continue;          // hueco de la patente: su fondo va en doors3d.js
       let dst = idx.paint;
       if (openSeg) {
@@ -493,15 +496,16 @@ export function buildBody(ctx) {
     lamp(B(rbox(0.012, 0.012, 0.40, 0.004), 'trim', 'trim', { part: 'limpiaparabrisas', parent: wg, p: rel(V(0.553 + bo, 1.204, zp + 0.21)).toArray() }));
   }
   // parachoques delantero alto (0,395–0,713 m): perfil en planta extruido en altura, envuelve las esquinas
-  const bumper = (xFace0, back, zO0, zI, xIn, h, y, rr) => {
+  const bumper = (xFace0, back, zO0, zI, xIn, h, y, rr, zc = 0) => {                       // zc: deja sólo las dos puntas, desde esa distancia al centro
     const bs = 0.02, bt = 0.03, xFace = xFace0 - bs, zO = zO0 - bs;   // bordes redondeados (fotos): la forma se achica lo que crece el bisel
+    const ends = zc && [1, -1].map(s => { const e = new THREE.Shape(); e.moveTo(back, s * zO); e.lineTo(xFace - rr, s * zO); e.quadraticCurveTo(xFace, s * zO, xFace, s * (zO - rr)); e.lineTo(xFace, s * zc); e.lineTo(xIn, s * zc); e.lineTo(xIn, s * (zI - 0.06)); e.quadraticCurveTo(xIn, s * zI, xIn - 0.05, s * zI); e.lineTo(back, s * zI); e.lineTo(back, s * zO); return e; });
     const sh = new THREE.Shape();
     sh.moveTo(back, -zO); sh.lineTo(xFace - rr, -zO); sh.quadraticCurveTo(xFace, -zO, xFace, -zO + rr);
     sh.lineTo(xFace, zO - rr); sh.quadraticCurveTo(xFace, zO, xFace - rr, zO); sh.lineTo(back, zO);
     sh.lineTo(back, zI); sh.lineTo(xIn - 0.05, zI); sh.quadraticCurveTo(xIn, zI, xIn, zI - 0.06);
     for (let k = 1; k <= 16; k++) sh.lineTo(xIn, lerp(zI - 0.06, -zI + 0.06, k / 16));      // en tramos, para que siga la curva de la cara
     sh.quadraticCurveTo(xIn, -zI, xIn - 0.05, -zI); sh.lineTo(back, -zI); sh.lineTo(back, -zO);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: h - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bs, bevelSegments: 5, curveSegments: 10 });
+    const g = new THREE.ExtrudeGeometry(ends || sh, { depth: h - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bs, bevelSegments: 5, curveSegments: 10 });
     g.rotateX(-Math.PI / 2); g.translate(0, y - h / 2 + bt, 0);
     return g;
   };
@@ -589,11 +593,14 @@ export function buildBody(ctx) {
   B(cylX(0.009, 0.01, 12), 'chrome', 'trim', { p: [xr - 0.022, 0.730, 0] });
   for (const y of [0.558, 0.593]) B(rbox(0.006, 0.010, 1.10, 0.003), 'paint', 'paint', { p: [xr - 0.002, y, 0] }); // nervios bajos
   { // parachoques trasero: barra (0,385–0,51 m) y esquineros que suben a 0,57 m
-    const g = bumper(0.07, -0.086, 0.69, 0.668, 0.002, 0.125, 0.4475, 0.10); g.rotateY(Math.PI); g.translate(xr, 0, 0);
+    const g = bumper(0.07, -0.086, 0.69, 0.668, 0.002, 0.125, 0.4475, 0.10, 0.50); g.rotateY(Math.PI); g.translate(xr, 0, 0);
     { const p = g.attributes.position; for (let k = 0; k < p.count; k++) if (Math.abs(p.getZ(k)) < 0.62) p.setX(k, Math.min(p.getX(k), xr - 0.0015)); g.computeVertexNormals(); }   // por dentro se apoya en la lata
     B(g, 'plastic', 'trim');                                                                               // el mismo plástico gris oscuro del de adelante
+    // al medio es una cáscara abierta por abajo: adentro asoma la orilla de la rueda de repuesto
+    { const y0 = 0.385, y1 = 0.510, c = q => Array.from({ length: 6 }, (_, k) => { const a = k / 5 * Math.PI / 2; return q > 0 ? [xr - 0.050 - 0.020 * Math.sin(a), y1 - 0.030 + 0.030 * Math.cos(a)] : [xr - 0.050 - 0.020 * Math.cos(a), y0 + 0.030 - 0.030 * Math.sin(a)]; });
+      const S = fold([[xr - 0.0015, y1], ...c(1), ...c(-1)], 0.0035); B(smooth(outward(loft([-0.505, 0.505].map(z => S.map(([x, y]) => [x, y, z])))), 0.6), 'plastic', 'trim', { double: true }); }
     for (const s of [1, -1]) B(rbox(0.09, 0.07, 0.06, 0.015), 'plastic', 'trim', { p: [xr + 0.02, 0.535, s * 0.655] });
-    B(rbox(0.03, 0.03, 1.03, 0.008), 'dark', 'trim', { p: [xr - 0.035, 0.36, -0.045] });                 // travesaño bajo el parachoques
+    B(rbox(0.013, 0.032, 1.03, 0.005), 'dark', 'trim', { p: [xr - 0.0610, 0.372, -0.045] });             // labio bajo el parachoques, por detrás de la rueda de repuesto
   }
 
   // ════════ techo: parrilla de las fotos ════════
