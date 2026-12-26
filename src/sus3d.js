@@ -5,8 +5,9 @@
 // siguen el camino, la carrocería sube, cabecea y se inclina, y el volante gira la cadena completa.
 import * as THREE from 'three';
 import { WB, RW, TF, COLUMN, STRUT } from './geom.js';
+import { steeringWheel } from './steer3d.js';
 import { slabOn, columnPlate } from './pedals3d.js';
-import { buildFrame, railAt, loft, plate, flank, fold } from './frame3d.js';
+import { buildFrame, railAt, loft, plate, flank, fold, smooth } from './frame3d.js';
 import { hull } from './engine3d.js';
 import { LOAD_Y } from './floor3d.js';
 import { STEER, createSus, treadOf, TIRE, LOAD, VEH, ROADS, roadMarks, turnGeo, linkage as linkageAt, rackOf } from './sussim.js';
@@ -28,7 +29,8 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   const { rbox, cylX, cylY, cylZ, tube, add, helix } = ctx;
   const root = ctx.world.root;
   ctx.setLevel('sus');
-  const A = (part, geo, kind, o = {}) => add(part, geo, kind, { ...o, ex: 'ex' in o ? o.ex : EX[part] });
+  const turned = (e, g) => (g ? new THREE.Vector3(...e).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion()).invert()).toArray() : e);      // el desplazamiento del despiece, en los ejes del grupo
+  const A = (part, geo, kind, o = {}) => add(part, geo, kind, { ...o, ex: 'ex' in o ? o.ex : turned(EX[part], o.parent) });
   const D = (part, geo, kind, o = {}) => { const m = add(part, geo, kind, { ...o, ex: null }); m.userData.dyn = true; return m; };   // pieza que se mueve
   const unitZ = (geo) => geo.translate(0, 0, 0.5);
   const grp = (parent = root, p = [0, 0, 0]) => { const g = new THREE.Group(); g.position.set(...p); parent.add(g); g.updateMatrixWorld(true); return g; };
@@ -102,10 +104,12 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
     // ——— apoyo de arriba: chapa con tres pernos bajo la torre, cono de goma y copa con la tuerca del vástago (la pieza redonda que se ve bajo el asiento) ———
     const mount = grp(root, T.toArray()); mount.quaternion.setFromUnitVectors(Yv, ds);
     const MT = (geo, kind, o = {}) => A('susp_del', geo, kind, { parent: mount, ...o });
-    MT(lathe([[0.0465, 0.010], [0.0525, 0.0005], [0.0760, -0.0035], [0.0760, -0.0065], [0.0510, -0.0030], [0.0445, 0.006]], 34), 'steel', { double: true });
+    { const lobe = t => 0.0625 + 0.0110 * Math.cos(3 * (t - Math.PI / 2)), Q = [[0.0465, 0.010], [0.0510, 0.0010], [0, -0.0034], [0, -0.0064], [0.0495, -0.0026], [0.0445, 0.006], [0.0465, 0.010]];      // la chapa es un triángulo redondeado, con un perno en cada punta
+      MT(smooth(loft(Q.map(([r, y]) => Array.from({ length: 54 }, (_, k) => { const t = k / 54 * Math.PI * 2, R = r || lobe(t); return [R * Math.cos(t), y, s * R * Math.sin(t)]; })), false), 0.6), 'steel', { double: true }); }
     MT(lathe([[0.0175, 0.024], [0.0310, 0.024], [0.0355, 0.014], [0.0460, 0.006], [0.0470, -0.004], [0.0300, -0.012], [0.0175, -0.012]], 34), 'rubber', { double: true });
     MT(lathe([[0.0175, -0.013], [0.0175, 0.025], [0.0225, 0.0265]], 26), 'steel', { double: true });
     for (const [x, z] of [[-0.055, -0.0285], [0.051, -0.0325], [-0.006, 0.0555]]) { MT(cylY(0.004, 0.026, 10), 'steel', { p: [x, 0.008, s * z] }); MT(hexY(0.0085, 0.008), 'chrome', { p: [x, 0.0075, s * z] }); }
+    MT(lathe([[0.0002, 0.0392], [0.0120, 0.0390], [0.0215, 0.0378], [0.0275, 0.0352], [0.0312, 0.0310], [0.0334, 0.0240], [0.0346, 0.0172], [0.0362, 0.0155], [0.0366, 0.0135], [0.0360, 0.0118], [0.0340, 0.0114]], 40), 'rubber', { double: true });   // tapa de goma: es lo que se ve bajo el asiento
     // vástago, tuerca, tope de goma, platillo de arriba y guardapolvo: siguen la inclinación del puntal
     const top = grp(root, T.toArray());
     const TP = (geo, kind, y = 0, o = {}) => A('susp_del', geo, kind, { parent: top, p: [0, y, 0], ...o });
@@ -157,16 +161,12 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
 
   // ════════ DIRECCIÓN (manual secc. 17; el dibujo es de volante a la derecha y aquí va al revés) ════════
   const SY = STEER.y, P3 = (p, y) => V(p[0], y, p[1]);
-  // volante (fotos): casi horizontal, inclinado hacia el conductor
+  // volante: inclinado 34° hacia el conductor
   const WC = V(...COLUMN.c), WN = V(...COLUMN.n);
   const wheelSG = grp(root, WC.toArray());
   { const yl = V(1, 0, 0).addScaledVector(WN, -WN.x).normalize(), xl = yl.clone().cross(WN); wheelSG.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xl, yl, WN)); }   // y del volante: hacia el parabrisas
   const wsp = grp(wheelSG);
-  A('columna', new THREE.TorusGeometry(0.19, 0.016, 10, 48), 'dark', { parent: wsp });
-  A('columna', cylZ(0.042, 0.05, 20), 'dark', { parent: wsp, p: [0, 0, -0.012] });
-  A('columna', cylZ(0.034, 0.012, 20), 'plastic', { parent: wsp, p: [0, 0, 0.014] });    // botón de la bocina
-  for (const a of [Math.PI / 2, Math.PI / 2 + 2.1, Math.PI / 2 - 2.1]) A('columna', rbox(0.17, 0.02, 0.012, 0.006).translate(0.085, 0, 0), 'dark', { parent: wsp, p: [0, 0, -0.01], r: [0, 0, a] });
-  A('columna', cylZ(0.006, 0.02, 8), 'amber', { parent: wsp, p: [0, 0.17, 0.006], noAnchor: true, pick: false });   // marca de arriba: se ve cuánto se giró
+  steeringWheel(ctx, A, wsp);                                              // aro, barra, bocina y la marca de «recto»: en steer3d.js
   groups.volante.push(wheelSG);
   // caja de dirección: aluminio, oblicua, con el piñón cerca de la punta de afuera; se aperna bajo el travesaño delantero y el larguero
   const Ei = P3(STEER.Ein, SY.rackIn), out3 = V(-STEER.dir[0], (SY.rackOut - SY.rackIn) / 0.42, -STEER.dir[1]).normalize(), side3 = V(-STEER.dir[1], 0, STEER.dir[0]).normalize();   // hacia afuera por la cremallera, y de lado (positivo: adelante)
@@ -204,12 +204,12 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   const rboot = D('direccion', bellows(0.0205, 0.0310, 8), 'rubber', {});           // fuelle de adentro: se estira y se junta con la cremallera
   // columna: va perpendicular al volante hasta la cruceta de arriba; de ahí un eje baja casi vertical entre los pedales, cruza
   // el piso por un fuelle (fotos) y una junta de goma lo une al piñón (lámina 68 del catálogo; manual, hojas 17-4 y 17-19)
-  const CP = L => WC.clone().addScaledVector(WN, -L), U1 = CP(0.425), U2 = gear.localToWorld(V(sg * RP.a, 0.0926, RP.q)), dS = U1.clone().sub(U2).normalize(), gUp = V(0, 1, 0).applyQuaternion(gearQ);
+  const CP = L => WC.clone().addScaledVector(WN, -L), U1 = CP(0.4520), U2 = gear.localToWorld(V(sg * RP.a, 0.0926, RP.q)), dS = U1.clone().sub(U2).normalize(), gUp = V(0, 1, 0).applyQuaternion(gearQ);
   const along = (a, b, r, k, seg = 18) => { const m = A('columna', cylY(r, a.distanceTo(b), seg), k, { p: a.clone().add(b).multiplyScalar(0.5).toArray() }); m.quaternion.setFromUnitVectors(Yv, b.clone().sub(a).normalize()); return m; };
-  along(CP(0.030), CP(0.385), 0.018, 'dark', 22); along(CP(0.110), CP(0.250), 0.027, 'plastic', 22); along(CP(0.355), CP(0.372), 0.0205, 'steel', 22); along(CP(0.385), CP(0.408), 0.0085, 'machined');
+  along(CP(0.0560), CP(0.4120), 0.018, 'dark', 22); along(CP(0.0700), CP(0.1300), 0.030, 'plastic', 22); along(CP(0.3820), CP(0.3990), 0.0205, 'steel', 22); along(CP(0.4120), CP(0.4350), 0.0085, 'machined');
   { // soportes: dos abrazaderas de chapa que toman el tubo contra la plancha del soporte de los pedales, con dos pernos cada una (hojas 17-4 y 17-19)
     const pl = columnPlate(), F = V(...pl.n), G = 0.0215, arc = Array.from({ length: 15 }, (_, k) => { const t = k / 14 * Math.PI; return [-0.0186 * Math.cos(t), -0.0186 * Math.sin(t)]; });
-    for (const [L, w, h] of [[0.215, 0.0405, 0.026], [0.363, 0.0285, 0.022]]) {
+    for (const [L, w, h] of [[0.2970, 0.0405, 0.026], [0.3860, 0.0285, 0.022]]) {
       A('columna', slabOn(fold([[-w - 0.0110, G - 0.0003], [-0.0200, G - 0.0003], [-0.0186, 0.0060], ...arc, [0.0186, 0.0060], [0.0200, G - 0.0003], [w + 0.0110, G - 0.0003]], -0.0028), [], h, CP(L + h / 2).toArray(), [0, 0, 1], pl.n), 'steel', { double: true });
       for (const q of [-1, 1]) { const at = d => CP(L).addScaledVector(F, G - 0.0031 - d).add(V(0, 0, q * w)).toArray(), Q = new THREE.Quaternion().setFromUnitVectors(Yv, F);
         A('columna', cylY(0.0092, 0.0016, 20), 'bar', { p: at(0.0008) }).quaternion.copy(Q); A('columna', cylY(0.0066, 0.0055, 6), 'chrome', { p: at(0.0044) }).quaternion.copy(Q); } } }
@@ -574,5 +574,5 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   }
   function set(o) { const r = SIM.set(o); if ('load' in o) layoutCargo(); st.last = r; return r; }
   restPose();
-  return { sim: SIM, set, tick, pose, paint, setActive, steerStatic, groups, get result() { return st.last || SIM.result(); }, layoutCargo, planes: {}, bind() {}, setCuts() {} };
+  return { sim: SIM, set, tick, pose, paint, setActive, steerStatic, groups, joint: { U1, U2, dn: dS.clone().negate(), floor: U2.clone().addScaledVector(dS, (0.458 - U2.y) / dS.y) }, get result() { return st.last || SIM.result(); }, layoutCargo, planes: {}, bind() {}, setCuts() {} };
 }

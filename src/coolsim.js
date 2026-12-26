@@ -132,7 +132,7 @@ function sub(st, h) {
   if (f === 'cerrado') target = 0; if (f === 'abierto') target = CK.lift;
   st.lift += (target - st.lift) * Math.min(1, h / 16);
   const fo = st.lift / CK.lift;
-  // calefacción: la llave (por cable desde la palanca COOL–HOT) deja pasar más o menos agua; casi todo el efecto está
+  // calefacción: la llave (por piola desde la palanca de COOL a HOT) deja pasar más o menos agua; casi todo el efecto está
   // en la última parte del recorrido, como en las llaves de este tipo
   const valve = f === 'llave' ? 0 : st.heat.temp;
   let Gh = 0.001 + 0.219 * valve * valve;

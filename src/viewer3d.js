@@ -50,7 +50,10 @@ const KINDS = {
   machined: { c: '#cfd4d8', m: 0.85, r: 0.24 },
   bar:    { c: '#b4babf', m: 0.75, r: 0.32 },
   mat:    { c: '#1d2022', m: 0.0, r: 0.92 },
-  dash:   { c: '#2b2e31', m: 0.05, r: 0.78 },
+  dash:   { c: '#43474a', m: 0.0, r: 0.82 },
+  bezel:  { c: '#181a1c', m: 0.05, r: 0.62 },
+  wheel:  { c: '#26292b', m: 0.0, r: 0.58 },
+  needle: { c: '#ff6a2c', m: 0.0, r: 0.5, e: '#ff5a1c', ei: 0.55 },
   lining: { c: '#a2a49f', m: 0.0, r: 0.95, e: '#8f918c', ei: 0.2 },
   lining2:{ c: '#a9aba2', m: 0.05, r: 0.6, e: '#8f9186', ei: 0.16 },
   vinyl:  { c: '#73787b', m: 0.0, r: 0.72 },
@@ -69,6 +72,9 @@ const KINDS = {
   beige:  { c: '#cbbf9f', m: 0.0, r: 0.85 },
   beigeD: { c: '#a3977a', m: 0.0, r: 0.9 },
   foam:   { c: '#bba47a', m: 0.0, r: 0.98 },
+  foamD:  { c: '#3e4144', m: 0.0, r: 0.98 },
+  plated: { c: '#c6c9c4', m: 0.35, r: 0.36 },
+  abs:    { c: '#303438', m: 0.0, r: 0.52 },
   // transmisión
   cast:   { c: '#979da2', m: 0.2, r: 0.62 },
   spring: { c: '#3d4856', m: 0.35, r: 0.5 },
@@ -87,7 +93,7 @@ const KINDS = {
   wireR:  { c: '#9c3a33', m: 0.1, r: 0.55 },
 };
 const NOTINT = new Set(['water', 'oil', 'sensor', 'fluid', 'brushed', 'coolant', 'flame', 'label']);
-const BODYKINDS = new Set(['paint', 'trim', 'glass', 'tint', 'rim', 'floorp', 'felt', 'seat', 'tire', 'shade', 'lens', 'machined', 'bar', 'mat', 'dash', 'lining', 'lining2', 'vinyl', 'handle', 'seam', 'mirror', 'belt']);
+const BODYKINDS = new Set(['paint', 'trim', 'glass', 'tint', 'rim', 'floorp', 'felt', 'seat', 'tire', 'shade', 'lens', 'machined', 'bar', 'mat', 'dash', 'bezel', 'wheel', 'lining', 'lining2', 'vinyl', 'handle', 'seam', 'mirror', 'belt']);
 
 export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHeat, onFuel, onDrive, onCool, onElec, onSus, onEngine }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -223,6 +229,14 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     setLevel: l => { level = l; }, clipAll: m => { m.clippingPlanes = [clip.all]; } };
   const VAN = buildVan(ctx); W.anim = VAN;
   VAN.ground && VAN.ground.traverse(o => { if (o.userData.shadow && o !== VAN.ground) floorShadows.push(o); });
+  // al separar el conjunto, toda malla acompaña a su pieza: la que no trae su propio desplazamiento (lo que se mueve, o va adentro de otra) toma el de las demás
+  { const q = new THREE.Quaternion(), own = o => { for (; o && o !== W.root; o = o.parent) if (o.userData.ex) return o; return null; }, main = new Map(); W.root.updateMatrixWorld(true);
+    for (const m of W.meshes) { const o = own(m); if (!o || m.userData.eng) continue;
+      const e = o.userData.ex.clone().applyQuaternion(o.parent.getWorldQuaternion(q)), k = e.toArray().map(v => v.toFixed(3)).join(), t = main.get(m.userData.part) || main.set(m.userData.part, new Map()).get(m.userData.part);
+      if (!t.has(k)) t.set(k, { e, n: 0, lvl: o.userData.lvl }); t.get(k).n++; }
+    for (const m of W.meshes) { const t = main.get(m.userData.part); if (!t || m.userData.eng || m.material.userData.wire || own(m)) continue;
+      const b = [...t.values()].sort((x, y) => y.n - x.n)[0], e = b.e.clone().applyQuaternion(m.parent.getWorldQuaternion(q).invert()).toArray().map(v => Math.round(v * 1e5) / 1e5);
+      if (b.e.lengthSq() > 1e-8) { reg(m, m.userData.part, e); m.userData.lvl = b.lvl; } } }
   mergeStatic();
   // el filtro de aceite queda entero en los dos cortes: el transversal pasa justo por su orilla
   for (const m of W.meshes) if (m.userData.eng) m.material.clippingPlanes = m.userData.part === 'filtro_aceite' ? [] : [m.material.userData.casing ? clip.casing : clip.all];
@@ -478,7 +492,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     solid: ['carroceria', 'luces', 'parrilla', 'ruedas'],
     eng: ['culata', 'tapa_valvulas', 'bloque', 'distribucion', 'carburador', 'mult_esc', 'alternador', 'distribuidor', 'volante', 'carter', 'ventilador', 'filtro_aceite', 'mult_adm', 'soportes_motor'],
     brk: ['pedal_freno', 'servofreno', 'bomba_freno', 'deposito_freno', 'frenos_del', 'frenos_tras', 'canerias', 'valvula_dsp', 'freno_mano'],
-    cal: ['calefactor', 'calef_ventilador', 'calef_radiador', 'calef_llave', 'calef_admision', 'calef_mando', 'calef_tubo', 'calef_ductos', 'calef_resistencia'],
+    cal: ['calefactor', 'calef_ventilador', 'calef_varillaje', 'calef_piolas', 'calef_radiador', 'calef_llave', 'calef_admision', 'calef_mando', 'calef_tubo', 'calef_ductos'],
     ali: ['estanque', 'filtro_comb', 'bomba_comb', 'lineas_comb', 'carburador', 'filtro_aire', 'canister', 'pedal_acel', 'ahogador'],
     sus: ['susp_del', 'cuna', 'mangueta', 'bandeja', 'tirante', 'estabilizadora', 'direccion', 'columna', 'palanca_central', 'barras_dir', 'susp_tras', 'amort_tras', 'ruedas'],
     tra: ['pedal_embrague', 'embrague', 'emb_collarin', 'caja', 'caja_sincros', 'caja_horquillas', 'soporte_caja', 'palanca', 'cardan', 'cardan_crucetas', 'dif_pinon_corona', 'dif_satelites', 'palieres'],
@@ -572,7 +586,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     van: { iso: [2.7, 2.0, -3.6], lado: [0, 0.1, -1], frente: [1, 0.12, 0.002], atras: [-1, 0.15, -0.35], arriba: [0, 1, 0.002], abajo: [0, -1, 0.002] },
     eng: { iso: [0.55, 0.85, -0.85], escape: [0.15, -0.7, -0.7], admision: [0.15, 0.75, 0.66], frente: [1, 0.12, 0.002], arriba: [0.002, 1, -0.05], abajo: [0.05, -1, 0.002] },
     brk: { iso: [1.6, 1.25, -2.2], lado: [0, 0.12, -1], ruedadel: { d: [0.80, 0.40, -0.66], g: 'fl' }, ruedatras: { d: [-0.25, 0.42, -1], g: 'rl' }, pedal: { d: [-0.62, 0.34, -1], g: 'pedal', pad: 0.92 }, arriba: [0.002, 1, -0.04], abajo: [0.05, -1, 0.002] },
-    cal: { iso: [-1, 0.45, -0.5], cabina: [-1, 0.25, 0.002], caja: { d: [-0.55, 0.3, -1], g: 'caja' }, mandos: { d: [-1, 0.15, -0.05], g: 'mandos' }, admision: { d: [-0.6, 0.35, 1], g: 'admision' }, arriba: [0.002, 1, -0.04] },
+    cal: { iso: [-1, 0.45, -0.5], cabina: [-1, 0.25, 0.002], caja: { d: [-0.55, 0.3, -1], g: 'caja', cut: true }, palanca: { d: [0.16, 0.12, -1], g: 'palanca', cut: true, pad: 1.9 }, mandos: { d: [-1, 0.15, -0.05], g: 'mandos' }, admision: { d: [-0.6, 0.35, 1], g: 'admision' }, arriba: [0.002, 1, -0.04] },
     tra: { iso: [0.35, 0.6, -1], embrague: { d: [-0.8, 0.5, -0.95], g: 'embrague', pad: 1.2 }, caja: { d: [0.12, 0.32, -1], g: 'caja', pad: 1.12 }, selector: { d: [0.5, 0.9, 1], g: 'selector', pad: 1.5 }, palanca: { d: [-0.9, 0.45, -0.7], g: 'palanca', pad: 1.5 },
       cardan: { d: [0.25, 0.35, -1], g: 'cardan', pad: 1.2 }, dif: { d: [0.55, 0.85, -0.7], g: 'dif', pad: 1.7 }, arriba: [0.002, 1, -0.04], abajo: [0.05, -1, 0.002] },
     ali: { iso: [0.9, 1.0, 1.9], carb: { d: [1, 0.12, 0.2], g: 'carb', pad: 2.3 }, palancas: { d: [-1, 0.5, 0.35], g: 'carb', pad: 2.6 }, estanque: { d: [0.2, 0.5, 1], g: 'estanque', pad: 1.5 }, pedal: { d: [-0.9, 0.5, -0.5], g: 'pedal', pad: 1.3 }, arriba: [0.002, 1, 0.04], abajo: [0.05, -1, 0.002] },
@@ -603,6 +617,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     const v = VIEWS[state.mode][name] || VIEWS[state.mode].iso;
     computeAnchors();
     const dir = Array.isArray(v) ? v : v.d;
+    if (v.cut && !state.bcut) setBCut(true);                                        // vistas por dentro: abren el corte solas
     if (!Array.isArray(v) && v.g) { const b = new THREE.Box3(); [].concat((SUBS[state.mode] || BR).groups[v.g]).forEach(g => b.expandByObject(g)); fitTo(b, V(...dir).normalize(), v.pad || (state.mode === 'cal' ? 1.6 : 1.25), instant ? 0 : 700); return; }
     const box = state.mode === 'eng' ? W.engBox : state.mode === 'brk' ? W.brkBox : state.mode === 'cal' ? W.calBox : state.mode === 'ali' ? W.aliBox : state.mode === 'tra' ? W.traBox : state.mode === 'ref' ? W.refBox : state.mode === 'sus' ? W.susBox : W.allBox;
     fitTo(box, V(...dir).normalize(), state.mode === 'eng' ? 0.94 : SUBS[state.mode] ? 0.98 : 1.04, instant ? 0 : 700);
@@ -790,6 +805,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     setEngine(on) { setEngine(on, 'van'); },
     get engineOn() { return state.engineOn; },
     get heatState() { return HT.state; },
+    settleHeat() { const r = HT.settle(); requestRender(); return r; },          // deja los mandos en su lugar, sin esperar que lleguen
     // eléctrico: llave, luces, accesorios, radio, fallas y carga de la batería (lo mismo en todas las vistas)
     elec(o) {
       o = { ...(o || {}) }; const S = ELC.st;

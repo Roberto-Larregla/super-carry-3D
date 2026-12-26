@@ -1,12 +1,13 @@
-// Palanca de cambios y lo que la rodea, entre los asientos: base de chapa sobre la tapa central del motor, mecanismo que separa el cambio
-// (adelante y atrás) de la selección (a los lados), vástago, fuelle de goma en pirámide, pomo y consola.
-// Medidas: alzado y planta a escala de la hoja 12-2 del manual. Piezas sueltas, tapa central y consola: láminas 40, 97 y 121 del catálogo
-// de repuestos (furgón con volante a la izquierda). Ubicación: fotos de la hoja 12-3 y lo que cuenta el dueño (corta, al lado del freno de mano, hacia el copiloto).
+// Palanca de cambios, entre los asientos: base de chapa sobre la tapa central del motor, mecanismo que separa el cambio (adelante y atrás) de la
+// selección (a los lados), vástago, fuelle de goma en pirámide y pomo. La tapa y la consola que la rodean van en seatbox3d.js.
+// Medidas: alzado y planta a escala de la hoja 12-2 del manual; piezas sueltas, lámina 40 del catálogo (furgón con volante a la izquierda).
+// Ubicación y altura de la plataforma: fotos de un furgón gemelo.
 import * as THREE from 'three';
 import { loft, smooth, plate, flank, across, fold } from './frame3d.js';
+import { SEAT } from './geom.js';
 
-export const DECK = 0.790, CAP = 0.793;                     // plataforma de los asientos y, encima, la tapa central (caras de arriba)
-export const LEV = [0.068, CAP + 0.0686, 0.018];            // pivote de la palanca, a 69 mm de su base
+export const DECK = SEAT, CAP = SEAT + 0.003;                     // plataforma de los asientos y, encima, la tapa central (caras de arriba)
+export const LEV = [0.046, CAP + 0.0686, 0.018];            // pivote de la palanca, a 69 mm de su base
 const BEND = -0.020;                                        // el vástago se quiebra hacia el conductor: el fuelle queda al centro de la consola
 export const HUMP = { x0: -0.172, x1: -0.222, x2: -0.336, x3: -0.354, z0: -0.056, z1: 0.046, h: 0.034 };   // lomo de la tapa central: por su cara inclinada entran los cables
 const ARM = 0.046, SELR = 0.0518, SELB = 0.0319;            // pivote → cable de cambio; pivote → bola; bola → eje del brazo de selección
@@ -128,54 +129,5 @@ export function buildShift(ctx, ex) {
   return { base, gSel, gLev, pose, ends };
 }
 
-// ════════ TAPA CENTRAL DEL MOTOR: plancha apernada entre los dos asientos, con el lomo por donde bajan los cables ════════
-const CLAMPZ = -0.006, CZ0 = -0.112, CZ1 = 0.100;           // centro de la abrazadera y orillas de la tapa (agujeros de atrás: planta del bastidor, hoja 19-13)
-export function deckCap({ cylX, cylY, rbox }) {
-  const { x0, x1, x2, x3, z0, z1, h } = HUMP, foot = fillet(rect(x0, x3, z0, z1), 0.018, 5), top = fillet(rect(x1, x2, z0 + 0.007, z1 - 0.007), 0.012, 5), zc = CLAMPZ, a = Math.atan2(h, x0 - x1), P = [];
-  P.push([plate(fillet(rect(0.1180, -0.4450, CZ0, CZ1), [0, 0, 0.012, 0.012]), DECK, CAP, [fillet(rect(x0 - 0.006, x3 + 0.004, z0 + 0.004, z1 - 0.004), 0.015, 5)]), 'floorp', [0, 0, 0]]);
-  P.push([smooth(loft([lvl(foot, CAP), lvl(top, CAP + h)], false), 0.5), 'floorp', [0, 0, 0], { double: true }], [plate(top, CAP + h - 0.002, CAP + h, []), 'floorp', [0, 0, 0]]);
-  P.push([flank(fold([[0.1380, DECK - 0.0125], [0.1373, DECK - 0.0095], [0.1325, DECK - 0.0030], [0.1250, DECK + 0.0018], [0.1170, CAP]], 0.0030), CZ0, CZ1), 'floorp', [0, 0, 0]]);   // adelante dobla sobre el borde de la caja
-  for (const z of [CZ0, CZ1]) P.push([rbox(0.440, 0.014, 0.0025, 0.001), 'floorp', [-0.188, CAP - 0.007, z - Math.sign(z) * 0.0013]]);   // pestañas de los costados
-  for (const [x, z] of [[0.110, -0.052], [0.110, 0.044], [-0.419, -0.038], [-0.419, 0.043]]) P.push([cylY(0.0072, 0.0014, 16), 'bar', [x, CAP + 0.0007, z]], [cylY(0.0056, 0.0045, 6), 'chrome', [x, CAP + 0.0036, z]]);
-  P.push([cylY(0.0150, 0.0036, 24), 'rubber', [-0.300, CAP + h + 0.0018, 0.020]]);                                                // tapón redondo
-  // abrazadera de los dos cables sobre la cara inclinada: dos chapas con sus tornillos
-  const cx = (x0 + x1) / 2, cy = CAP + h / 2, on = (u, w, n = 0) => [cx - Math.cos(a) * u + Math.sin(a) * n, cy + Math.sin(a) * u + Math.cos(a) * n, zc + w], R = [0, 0, -a];
-  P.push([rbox(0.040, 0.0022, 0.090, 0.001), 'bar', on(0, 0, 0.0016), { r: R }], [rbox(0.030, 0.0050, 0.050, 0.002), 'rubber', on(0, 0, 0.0050), { r: R }]);
-  for (const w of [-0.038, 0.038]) P.push([cylY(0.0050, 0.0030, 14), 'chrome', on(0, w, 0.0040), { r: R }]);
-  return P;
-}
-export const CLAMP = [0.011, -0.011].map(z => [(HUMP.x0 + HUMP.x1) / 2, CAP + HUMP.h / 2 + 0.002, CLAMPZ + z]);                         // paso de cada cable por la abrazadera
-
-// ════════ CONSOLA: torre con el marco del fuelle, bandeja con estrías, faldón de adelante y lengüeta de atrás ════════
-export function consoleParts({ cylX, cylY, rbox }) {
-  const P = [], put = (geo, kind = 'dash', p = [0, 0, 0], o = {}) => P.push([geo, kind, p, o]), ZT = LEV[2] + BEND, XT = LEV[0], HT = 0.1085, HI = 0.0345;
-  const mix = (T, x) => { if (x >= T[0][0]) return T[0][1]; for (let i = 0; i < T.length - 1; i++) if (x >= T[i + 1][0]) return T[i][1] + (T[i + 1][1] - T[i][1]) * (T[i][0] - x) / (T[i][0] - T[i + 1][0]); return T[T.length - 1][1]; };
-  const L = x => mix([[0.147, -0.056], [0.10, -0.0650], [-0.09, -0.0655], [-0.424, -0.0520]], x), R = x => mix([[0.147, 0.054], [0.10, 0.0640], [-0.09, 0.0640], [-0.424, 0.0500]], x);
-  const tl = x => mix([[0.02, ZT - 0.0515], [-0.05, -0.0510], [-0.424, -0.0460]], x), tr = x => mix([[0.02, ZT + 0.0515], [-0.05, 0.0490], [-0.424, 0.0440]], x), H = x => mix([[0.02, HT], [-0.41, 0.080]], x);
-  // corte atravesado: pared de afuera (con su quiebre), borde y bandeja (f: altura de su fondo; igual al borde donde no hay bandeja)
-  const sec = (x, h, f, w = 0, r = 0.008) => {
-    const a = L(x) + w, b = R(x) - w, c = tl(x) + w * 0.5, d = tr(x) - w * 0.5, il = c + 0.0095, ir = d - 0.0095, flat = f > h - 0.004, y = q => (flat ? h : q), q = Math.min(r, h * 0.4), t = Math.min(1, h / 0.09), e = a + (c - a) * t, g = b + (d - b) * t;
-    const k = h > 0.075 ? 0.62 : 0.5, m = h > 0.075 ? 0.24 : 0.5;
-    return [[a, 0], [a + (e - a) * m, (h - q) * k], [e, h - q], [e + 0.3 * q, h - 0.3 * q], [e + q, h], [il - 0.0020, h], [il, y(h - 0.002)], [il + 0.0040, y(f + 0.004)], [il + 0.0085, y(f)], [ir - 0.0085, y(f)], [ir - 0.0040, y(f + 0.004)], [ir, y(h - 0.002)], [ir + 0.0020, h], [g - q, h], [g - 0.3 * q, h - 0.3 * q], [g, h - q], [b + (g - b) * m, (h - q) * k], [b, 0]].map(([z, yy]) => [x, CAP + yy, z]);
-  };
-  const D = { double: true }, X = [];
-  put(smooth(loft([[0.1480, 0.002], [0.1440, 0.022], [0.1375, 0.055], [0.1310, 0.088], [0.1275, 0.1010], [0.1240, 0.1065], [0.1190, HT], [XT + HI, HT]].map(([x, h]) => sec(x, h, h)), false, true), 0.6), 'dash', [0, 0, 0], D);   // frente de la torre
-  for (const s of [-1, 1]) {                                                           // costados de la torre, a los lados de la abertura
-    const pr = x => { const S = sec(x, HT, HT), h = s < 0 ? S.slice(0, 5) : S.slice(13).reverse(); return [...h, [x, CAP + HT, ZT + s * HI], [x, CAP + HT - 0.012, ZT + s * HI]]; };
-    put(smooth(loft([pr(XT + HI), pr(XT), pr(XT - HI)], false, true), 0.6), 'dash', [0, 0, 0], D);
-    put(rbox(0.0024, 0.012, 2 * HI, 0.001), 'dash', [XT + s * HI, CAP + HT - 0.006, ZT]);
-  }
-  for (let x = XT - HI; x > 0.013; x -= 0.0065) X.push(sec(x, H(x), H(x)));
-  for (const [x, f] of [[0.0125, 1], [0.0115, 0.104], [-0.0060, 0.0920], [-0.0220, 0.0815], [-0.0300, 0.0780], [-0.09, 0.0770], [-0.16, 0.0762], [-0.24, 0.0752], [-0.32, 0.0742], [-0.398, 0.0732], [-0.4030, 0.0770], [-0.4060, 1]]) X.push(sec(x, H(x), Math.min(f, H(x))));
-  for (const [x, h] of [[-0.4180, 0.0792], [-0.4225, 0.0770], [-0.4250, 0.0720], [-0.4270, 0.0500], [-0.4290, 0.002]]) X.push(sec(x, h, h, 0, 0.006));
-  put(smooth(loft(X, false, true), 0.6), 'dash', [0, 0, 0], D);
-  { const o = 0.0452, i = HI, y0 = CAP + HT - 0.001, y1 = CAP + 0.1165, sq = h => fillet([[XT + h, ZT - h], [XT + h, ZT + h], [XT - h, ZT + h], [XT - h, ZT - h]], h * 0.4, 5);                               // marco donde calza el fuelle
-    put(smooth(loft([lvl(sq(o), y0), lvl(sq(o), y1 - 0.002), lvl(sq(o - 0.002), y1), lvl(sq(i + 0.002), y1), lvl(sq(i), y1 - 0.002), lvl(sq(i), y0), lvl(sq(o), y0)], false), 0.6), 'dash', [0, 0, 0], D); }
-  for (let k = 0; k < 6; k++) put(rbox(0.212, 0.0028, 0.0034, 0.001), 'dash', [-0.284, CAP + 0.0758, -0.0285 + k * 0.0110], { r: [0, 0, 0.0128] });   // estrías de la bandeja
-  put(rbox(0.032, 0.0026, 0.054, 0.0012), 'trim', [-0.126, CAP + 0.0780, -0.0010]);                                                 // tapita del hueco de adelante
-  put(flank(fold([[0.1480, CAP + 0.004], [0.1530, CAP - 0.012], [0.1610, CAP - 0.084]], 0.0028), -0.046, 0.052));                   // faldón: baja delante de la caja de los asientos
-  for (const z of [-0.046, 0.052]) put(flank([[0.1400, CAP - 0.004], [0.1530, CAP - 0.012], [0.1610, CAP - 0.084], [0.1530, CAP - 0.084], [0.1430, CAP - 0.030]], z - 0.0013, z + 0.0013));
-  put(plate(fillet(rect(0.117, 0.078, -0.109, -0.058), 0.010), CAP, CAP + 0.0028)); put(plate(fillet(rect(-0.4220, -0.482, -0.026, 0.024), [0, 0, 0.010, 0.010]), DECK, DECK + 0.0058));   // aletas con su tornillo
-  for (const [x, y, z] of [[0.098, CAP + 0.0028, -0.095], [-0.460, DECK + 0.0058, -0.001]]) { put(cylY(0.0062, 0.0016, 18), 'chrome', [x, y + 0.0008, z]); put(rbox(0.0075, 0.0008, 0.0012, 0.0003), 'dark', [x, y + 0.0018, z]); put(rbox(0.0012, 0.0008, 0.0075, 0.0003), 'dark', [x, y + 0.0018, z]); }
-  return P;
-}
+// paso de cada cable de cambio por la abrazadera de la tapa central
+export const CLAMP = [0.011, -0.011].map(z => [(HUMP.x0 + HUMP.x1) / 2, CAP + HUMP.h / 2 + 0.002, -0.006 + z]);                         // paso de cada cable por la abrazadera

@@ -270,3 +270,27 @@
 .smap.has-sel .smark:not(.on) { opacity: 0.32; }
 .smark.on .sm-badge { stroke: var(--ink); stroke-width: 2.2; }
 .smark:focus-visible .sm-badge { stroke: var(--red); stroke-width: 2.5; }
+
+/* ——— calefacción: de la palanca a las compuertas ——— */
+.hc-box { fill: color-mix(in srgb, var(--paper) 72%, #c9ced6); stroke: #33373d; stroke-width: 3; stroke-linejoin: round; }
+.hc-wall { fill: none; stroke: #33373d; stroke-width: 2.4; stroke-linecap: round; }
+.hc-fan { fill: rgba(70,75,82,0.16); stroke: #5f656e; stroke-width: 1; }
+.hc-blades { fill: none; stroke: rgba(51,55,61,0.55); stroke-width: 8; stroke-dasharray: 2.2 4.24; }
+.hc-core { fill: #e6c78f; stroke: #8d6a2b; stroke-width: 1.2; } .hc-fin { stroke: #b48a45; stroke-width: 1; }
+.hc-out path { fill: none; stroke: #5f656e; stroke-width: 1; stroke-dasharray: 3 2.6; }
+.hc-band { fill: none; stroke-linecap: butt; stroke-linejoin: round; opacity: 0.55; }
+.hc-dash { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; opacity: 0.9; }
+.hc-slot { fill: none; stroke: #33373d; stroke-width: 8.4; stroke-linecap: round; stroke-linejoin: round; } .hc-slotin { fill: none; stroke: #8b919a; stroke-width: 5.6; stroke-linecap: round; stroke-linejoin: round; }
+.hc-door { stroke: #22262b; stroke-width: 6.5; stroke-linecap: round; } .hc-doorin { stroke: #8b919a; stroke-width: 1.6; stroke-linecap: round; }
+.hc-lever { fill: #dcdfe3; stroke: #33373d; stroke-width: 1.1; stroke-linejoin: round; }
+.hc-crank { stroke: #a9aeb6; stroke-width: 7; stroke-linecap: round; paint-order: stroke; }
+.hc-rod { stroke: #22262b; stroke-width: 2.6; stroke-linecap: round; } .hc-rod.fino { stroke-width: 2; }
+.hc-bush { fill: #fff; stroke: #33373d; stroke-width: 1.2; } .hc-pin { fill: #33373d; } .hc-eye { fill: none; stroke: #22262b; stroke-width: 1.6; }
+.hc-funda { fill: none; stroke: #22262b; stroke-width: 4.6; stroke-linecap: butt; } .hc-alma { fill: none; stroke: #5f656e; stroke-width: 1.8; } .hc-clip { fill: #c3c7cd; stroke: #33373d; stroke-width: 1; }
+.hc-face { fill: #22262b; } .hc-gap { fill: var(--paper); } .hc-knob { fill: #22262b; }
+.hc-ic path { fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; } .hc-ic .lleno { fill: var(--ink-3); }
+.hc-ic.on path { stroke: var(--red); stroke-width: 1.7; } .hc-ic.on .lleno { fill: var(--red); }
+.hc-num { fill: var(--ink); stroke: var(--paper); stroke-width: 1.2; } .dsvg text.hc-n { fill: #fff; font: 700 10px var(--font-mono); }
+.hc-pasos { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; font-size: 14px; }
+.hc-pasos li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+.hc-pasos i { font: 700 11.5px/20px var(--font-mono); width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: #fff; text-align: center; font-style: normal; }

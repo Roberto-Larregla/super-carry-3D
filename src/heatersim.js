@@ -1,5 +1,5 @@
 // Calefacción del SK410: de los mandos a la temperatura de cada salida.
-// Tipo agua caliente (manual secc. 7): la palanca COOL–HOT abre por cable la llave de agua del radiador de calefacción;
+// Tipo agua caliente (manual secc. 7): la palanca de COOL a HOT abre con su piola la llave de agua del radiador de calefacción;
 // el ventilador tiene 3 velocidades (1 y 2 por la resistencia, 3 con 12 V directos). En este furgón el aire que pasa
 // por el radiador sale a los pies (y al parabrisas) y las rejillas de arriba reciben aire que no pasa por él (dueño).
 // En modo parabrisas casi no sale aire por el vidrio (dueño): se puede simular con la falla de la compuerta.

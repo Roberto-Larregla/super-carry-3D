@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { flank, loft, outward, plate, smooth } from './frame3d.js';
 import { lathe } from './engine3d.js';
-import { DECK, fillet } from './shift3d.js';
+import { CAP, DECK, fillet } from './shift3d.js';
+import { BELT, deckY } from './seatbox3d.js';
 import { FRAME, inset, onSideIn } from './inner3d.js';
 import { sweep, thin } from './doors3d.js';
 
@@ -35,7 +36,7 @@ function backrest() {
 
 export function buildCabin(ctx, EX) {
   const { rbox, cylX, cylY, cylZ, tube } = ctx, O = [0, 0, 0], put = (part, body) => (geo, kind, p = O, o = {}) => ctx.add(part, geo, kind, { p, body, ex: EX[part], ...o });
-  const A = put('asientos', 'seat'), C = put('cinturones', 'seat'), P = put('parasoles', 'int'), at = (m, from, to) => { m.quaternion.setFromUnitVectors(V(...from).normalize(), V(...to).normalize()); return m; };
+  const D0 = 0.790, LIFT = DECK - D0, A = (geo, kind, p = O, o = {}) => ctx.add('asientos', geo, kind, { p: [p[0], p[1] + LIFT, p[2]], body: 'seat', ex: EX.asientos, ...o }), C = put('cinturones', 'seat'), P = put('parasoles', 'int'), at = (m, from, to) => { m.quaternion.setFromUnitVectors(V(...from).normalize(), V(...to).normalize()); return m; };
 
   // ════════ ASIENTOS (lámina 130) ════════
   for (const s of [1, -1]) {
@@ -46,12 +47,12 @@ export function buildCabin(ctx, EX) {
       const on = (x, z) => [x, cushTop(x, z) + 0.0004, Z + z]; seam([[-0.405, -0.112], [-0.30, -0.114], [-0.18, -0.115], [-0.075, -0.114], [-0.045, -0.106], [-0.034, -0.085], [-0.031, 0], [-0.034, 0.085], [-0.045, 0.106], [-0.075, 0.114], [-0.18, 0.115], [-0.30, 0.114], [-0.405, 0.112]].map(p => on(...p)));
       const f = (t, z) => { const p = backAt(t, z, frontN(t, z) + 0.0003); return [p[0], p[1], Z + p[2]]; }, line = (z, a, b) => seam(Array.from({ length: 13 }, (_, k) => f(lerp(a, b, k / 12), z)));
       for (const z of [-0.116, 0.116]) line(z, 0.045, 0.695); for (const [t, w] of [[0.385, 0.116], [0.700, 0.160]]) seam(Array.from({ length: 11 }, (_, k) => f(t + (w > 0.12 ? 0.012 * Math.abs(k - 5) / 5 : 0), lerp(-w, w, k / 10)))); }
-    // base: bandeja de chapa negra que tapa la abertura de la plataforma. Se levanta con el asiento para llegar al motor; un seguro la toma por delante
-    { const t = fillet([[0.092, 0.124], [0.092, 0.590], [-0.452, 0.590], [-0.452, 0.124]], [0.045, 0.075, 0.045, 0.030], 7), R = (d, y) => inset(t, d).map(([x, z]) => [x, y, s * z]);
-      A(smooth(outward(loft([R(0, DECK - 0.0002), R(0, DECK + 0.0085), R(0.0035, DECK + 0.0115), R(0.0110, DECK + 0.0118), R(0.0165, DECK + 0.0095), R(0.0230, DECK + 0.0050)])), 0.6), 'trim');
-      for (const x of [-0.330, -0.200, -0.070]) A(rbox(0.034, 0.0036, 0.060, 0.0016), 'trim', [x, DECK + 0.0056, s * 0.548]);                          // estampados de la orilla que se ve junto a la puerta
-      for (const z of [0.170, 0.490]) A(rbox(0.430, 0.0130, 0.026, 0.002), 'dark', [-0.185, DECK + 0.0108, s * z]);                                      // rieles sobre los que va el cojín
-      A(smooth(outward(sweep([[0.0800, DECK + 0.0135, Z], [0.1000, DECK + 0.0140, Z], [0.1210, DECK + 0.0060, Z], [0.1392, DECK - 0.0120, Z], [0.1400, DECK - 0.0500, Z]], 0.0360, 0.0026, [0, 0, 1], 18, 0.2)), 0.6), 'dark'); A(cylX(0.0068, 0.0052, 6), 'chrome', [0.1440, DECK - 0.0380, Z]); }
+    // base: bandeja de chapa negra que tapa la abertura de la plataforma. Se levanta con el asiento para llegar al motor; un fierro la toma por delante al gancho
+    { const t = fillet([[0.0420, 0.124], [0.0420, 0.590], [-0.2860, 0.590], [-0.3090, 0.5480], [-0.452, 0.5480], [-0.452, 0.124]], [0.045, 0.075, 0.020, 0.030, 0.030, 0.030], 7), R = (d, y) => inset(t, d).map(([x, z]) => [x, y, s * z]);
+      A(smooth(outward(loft([R(0.0022, D0 + 0.0002), R(0, D0 + 0.0006), R(0, D0 + 0.0085), R(0.0035, D0 + 0.0115), R(0.0110, D0 + 0.0120), R(0.0230, D0 + 0.0118)], 'b')), 0.6), 'trim', O, { double: true });
+      for (const x of [-0.280, -0.175, -0.070]) A(rbox(0.034, 0.0036, 0.060, 0.0016), 'trim', [x, D0 + 0.0100, s * 0.548]);                          // estampados de la orilla que se ve junto a la puerta
+      for (const z of [0.170, 0.490]) A(rbox(0.430, 0.0130, 0.026, 0.002), 'dark', [-0.200, D0 + 0.0178, s * z]);                                      // rieles sobre los que va el cojín
+      A(thin([[0.0200, D0 + 0.0170, Z - 0.0420], [0.0400, D0 + 0.0170, Z - 0.0420], [0.0540, D0 + 0.0150, Z - 0.0400], [0.0800, D0 + 0.0040, Z - 0.0340], [0.0900, D0 - 0.0060, Z - 0.0270], [0.0905, D0 - 0.0180, Z - 0.0190], [0.0890, D0 - 0.0230, Z - 0.0140], [0.0885, D0 - 0.0235, Z], [0.0890, D0 - 0.0230, Z + 0.0140], [0.0905, D0 - 0.0180, Z + 0.0190], [0.0900, D0 - 0.0060, Z + 0.0270], [0.0800, D0 + 0.0040, Z + 0.0340], [0.0540, D0 + 0.0150, Z + 0.0400], [0.0400, D0 + 0.0170, Z + 0.0420], [0.0200, D0 + 0.0170, Z + 0.0420]], 0.0027, 90, false, 8), 'steel'); }   // fierro que se engancha adelante
     // reclinador, por el lado de la puerta: brazo al respaldo, tapa gris y palanca corta. Al otro lado, una bisagra simple
     { const z = 0.330 + 0.2150, q = [-0.4600, 0.8690], F = (l, a, b, k) => A(flank(l, s * a, s * b), k), arm = t => { const p = backAt(t, 0, 0); return [p[0], p[1]]; }, u = arm(0.20);
       F(fillet([[-0.4180, 0.8020], [-0.4180, 0.8420], [-0.4420, 0.8860], [-0.4760, 0.8860], [-0.4960, 0.8560], [-0.4960, 0.8020]], 0.010), z, z + 0.0030, 'dark');
@@ -71,15 +72,16 @@ export function buildCabin(ctx, EX) {
     // guía de arriba: placa con ranura, perno y su capuchón
     { const y = 1.4200, dw = (M(X, y + 0.02, 0)[2] - M(X, y - 0.02, 0)[2]) / 0.04, cap = [[-0.0230, -0.0330], [-0.0230, 0.0060], [-0.0150, 0.0260], [0.0150, 0.0260], [0.0230, 0.0060], [0.0230, -0.0330]], K = even(fillet(cap, [0.006, 0.010, 0.012, 0.012, 0.010, 0.006], 5), 40); void dw;
       C(smooth(outward(loft([[0, F0 + 0.0002], [0, F0 + 0.0130], [0.0020, F0 + 0.0180], [0.0065, F0 + 0.0205]].map(([d, w]) => inset(K, d).map(([a, b]) => M(X + a, y + b, w))))), 0.6), 'trim'); C(rbox(0.0540, 0.0070, 0.0110, 0.003), 'chrome', M(X, y - 0.0310, F0 + 0.0170)); }
-    web([[X, 1.2040, F0 + 0.0140], [X, 1.2600, F0 + 0.0130], [X, 1.3300, F0 + 0.0120], [X, 1.3870, F0 + 0.0115]]); web([[X, 1.3870, F0 + 0.0225], [X + 0.0006, 1.3400, F0 + 0.0330], [X + 0.0014, 1.2500, F0 + 0.0510], [X + 0.0022, 1.1300, F0 + 0.0560], [X + 0.0030, 1.0100, F0 + 0.0540], [X + 0.0046, 0.9150, F0 + 0.0400], [X + 0.0064, 0.8560, F0 + 0.0190], [X + 0.0072, 0.8320, F0 + 0.0080]], 64);
+    web([[X, 1.2040, F0 + 0.0140], [X, 1.2600, F0 + 0.0130], [X, 1.3300, F0 + 0.0120], [X, 1.3870, F0 + 0.0115]]); C(sweep([...[[X, 1.3870, F0 + 0.0225], [X + 0.0006, 1.3400, F0 + 0.0330], [X + 0.0014, 1.2500, F0 + 0.0510], [X + 0.0022, 1.1300, F0 + 0.0560], [X + 0.0040, 1.0100, F0 + 0.0540], [X + 0.0090, 0.9300, F0 + 0.0500]].map(p => M(...p)), [-0.4680, 0.8720, s * 0.6020], [-0.4400, 0.8180, s * 0.6000], [-0.4050, 0.7660, s * 0.5900], [-0.3780, 0.7330, s * 0.5760]], 0.0470, 0.0014, [1, 0, 0], 72, 0), 'belt');
     C(sweep([[X, 1.3870, F0 + 0.0115], [X, 1.3950, F0 + 0.0130], [X, 1.3965, F0 + 0.0170], [X, 1.3950, F0 + 0.0212], [X, 1.3870, F0 + 0.0225]].map(p => M(...p)), 0.0470, 0.0014, [1, 0, 0], 16, 0), 'belt');   // pasa por la ranura y vuelve
     // lengüeta, botón que la sujeta y anclaje de abajo
-    C(rbox(0.0600, 0.0230, 0.0110, 0.004), 'trim', M(X + 0.0030, 0.9950, F0 + 0.0535)); C(rbox(0.0240, 0.0480, 0.0022, 0.004), 'chrome', M(X + 0.0030, 0.9640, F0 + 0.0560)); C(cylZ(0.0065, 0.0050, 16), 'trim', M(X + 0.0044, 0.9250, F0 + 0.0425));
-    C(rbox(0.0540, 0.0300, 0.0030, 0.006), 'dark', M(X + 0.0072, 0.8350, F0 + 0.0060)); C(rbox(0.0300, 0.0440, 0.0030, 0.008), 'dark', M(X + 0.0072, 0.8145, F0 + 0.0022)); C(cylZ(0.0088, 0.0080, 6), 'chrome', M(X + 0.0072, 0.8110, F0 + 0.0060)); C(cylZ(0.0120, 0.0018, 20), 'steel', M(X + 0.0072, 0.8110, F0 + 0.0044));
-    // hebilla: entre el asiento y la consola, sobre un fuelle que la deja parada
-    { const z = s * 0.0840, a = V(-0.4720, DECK + 0.0045, z), b = V(-0.4300, 0.9040, z), d = b.clone().sub(a), L = d.length(), u = d.toArray(); C(rbox(0.0400, 0.0034, 0.0260, 0.001), 'dark', [a.x - 0.0040, DECK + 0.0018, z]); C(cylY(0.0082, 0.0070, 6), 'chrome', [a.x - 0.0060, DECK + 0.0066, z]);
-      at(C(lathe([[0.0060, L], ...Array.from({ length: 23 }, (_, k) => [k % 2 ? 0.0098 : 0.0124, L - k * (L - 0.010) / 22]), [0.0060, 0.0060]], 20), 'trim', a.toArray()), [1, 0, 0], u);
-      const c = b.clone().addScaledVector(d.clone().normalize(), 0.0300).toArray(), e = b.clone().addScaledVector(d.clone().normalize(), 0.0610).toArray(); at(C(rbox(0.0340, 0.0620, 0.0215, 0.006), 'trim', c), [0, 1, 0], u); at(C(rbox(0.0220, 0.0050, 0.0130, 0.002), 'red', e), [0, 1, 0], u); }
+    C(rbox(0.0600, 0.0230, 0.0110, 0.004), 'trim', M(X + 0.0030, 0.9950, F0 + 0.0535)); C(rbox(0.0240, 0.0480, 0.0022, 0.004), 'chrome', M(X + 0.0030, 0.9640, F0 + 0.0560)); C(cylZ(0.0065, 0.0050, 16), 'trim', M(X + 0.0044, 0.9250, F0 + 0.0462));
+    // anclaje de abajo: orejeta doblada con su perno, sobre la plataforma, entre el asiento y la puerta
+    { const m = C(rbox(0.0300, 0.0030, 0.0480, 0.0012), 'dark', [-0.3700, 0.7270, s * 0.5735]); m.rotation.z = -0.88; C(rbox(0.0480, 0.0030, 0.0360, 0.0012), 'dark', [-0.3420, deckY(-0.342, 0.571) + 0.0024, s * 0.5710]); C(cylY(0.0120, 0.0018, 20), 'steel', [-0.3420, DECK + 0.0048, s * 0.5710]); C(cylY(0.0092, 0.0070, 6), 'chrome', [-0.3420, DECK + 0.0092, s * 0.5710]); }
+    // hebilla: sale por el costado del puente de la consola, inclinada hacia adelante, y va tomada atrás a la plataforma
+    { const b = V(BELT.x - 0.0420, BELT.y - 0.0440, s * (BELT.z - 0.0035)), a = V(-0.3480, DECK + 0.0070, s * 0.0300), d = V(BELT.x, BELT.y, s * BELT.z).sub(b), u = d.clone().normalize().toArray(), q = d.clone().normalize();
+      C(sweep([a.toArray(), [-0.3300, DECK + 0.0220, s * 0.0330], [-0.2900, DECK + 0.0640, s * 0.0430], b.clone().addScaledVector(q, 0.0040).toArray()], 0.0240, 0.0120, [0, 0, 1], 24), 'trim'); C(rbox(0.0400, 0.0034, 0.0260, 0.001), 'dark', [a.x - 0.0040, CAP + 0.0017, a.z]); C(cylY(0.0082, 0.0070, 6), 'chrome', [a.x - 0.0060, CAP + 0.0066, a.z]);
+      const c = b.clone().addScaledVector(q, 0.0300).toArray(), e = b.clone().addScaledVector(q, 0.0600).toArray(); at(C(rbox(0.0340, 0.0620, 0.0215, 0.006), 'trim', c), [0, 1, 0], u); at(C(rbox(0.0220, 0.0050, 0.0130, 0.002), 'red', e), [0, 1, 0], u); }
   }
 
   // ════════ PARASOLES, ESPEJO INTERIOR Y AGARRADERAS (lámina 116) ════════

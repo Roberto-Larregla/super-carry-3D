@@ -4,7 +4,7 @@
 // suspensión. Los travesaños de atrás van a ras con la cara de arriba de los largueros: así se ven los dos que asoman en la foto.
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PISO } from './geom.js';
+import { PISO, SEAT, STRUT } from './geom.js';
 
 // ——— chapa ———
 // tabla [x, v…] ordenada de adelante hacia atrás, y la misma con los quiebres redondeados
@@ -110,9 +110,12 @@ const outline = (F, B, w) => { const zs = [...new Set([...F, ...B].map(p => p[0]
 export const PLANTA = { delantero: outline(FR, BK, 0.622), marco: outline(MF.front, MF.rear, 0.3245) };
 
 // torre del puntal: chapa que sube desde el larguero y se dobla hacia afuera, donde se aperna el apoyo
-const roofY = (x, z) => 0.6565 + (z - 0.456) * 0.105 + (x + 0.049) * 0.092;          // el techo va perpendicular al puntal: sube hacia afuera y hacia adelante
+const TWR = STRUT.T[1] + 0.0025, UP = TWR - 0.6565;                                       // UP: cuánto más alta que en el dibujo del manual, que muestra el furgón cargado
+const roofY = (x, z) => TWR + (z - 0.456) * 0.105 + (x + 0.049) * 0.092;          // el techo va perpendicular al puntal: sube hacia afuera y hacia adelante
+const leaned = g => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, ...lean([p.getX(i), p.getY(i), p.getZ(i)])); g.computeVertexNormals(); return g; };
+const lean = ([x, y, z]) => [x > 0.020 ? 0.020 + (x - 0.020) * (1 - 0.90 * Math.max(0, Math.min(1, (y - 0.590) / 0.095))) : x, y, z];   // arriba el frente se mete hacia atrás, como el de la caja de los asientos
 const TOWER = { end: x => (x <= 0.087 ? 0.600 : edge([[0.087, 0.600], [0.090, 0.480], [0.098, 0.436], [0.106, 0.412]], x)) };
-const towerSkin = x => { const w = railAt(x).zo + 0.0012, e = TOWER.end(x), d = (x + 0.049) * 0.092; return [[w, 0.346], [w, 0.560 + d], [w + 0.002, 0.592 + d], [w + 0.009, 0.618 + d], [w + 0.022, 0.6385 + d], [w + 0.036, roofY(x, w + 0.036) - 0.001], [Math.max(e, w + 0.040), roofY(x, Math.max(e, w + 0.040))]]; };
+const towerSkin = x => { const w = railAt(x).zo + 0.0012, e = TOWER.end(x), d = (x + 0.049) * 0.092; return [[w, 0.346], [w, 0.560 + UP + d], [w + 0.002, 0.592 + UP + d], [w + 0.009, 0.618 + UP + d], [w + 0.022, 0.6385 + UP + d], [w + 0.036, roofY(x, w + 0.036) - 0.001], [Math.max(e, w + 0.040), roofY(x, Math.max(e, w + 0.040))]]; };
 
 export function buildFrame(A, { rbox, cylX, cylY, cylZ, tube }) {
   const B = (geo, o = {}) => A('bastidor', geo, o.kind || 'steel', { double: true, ...o });
@@ -137,14 +140,15 @@ export function buildFrame(A, { rbox, cylX, cylY, cylZ, tube }) {
     }
   }
 
-  // ——— travesaño bajo los asientos: pasa sobre el motor, baja a los largueros y sale hasta los costados ———
+  // ——— travesaño bajo los asientos: caja baja bajo la plataforma, que pasa sobre el motor, baja a los largueros y sale hasta los costados ———
   run([0.472, 0.440, 0.380, 0.270, 0.220, 0.170, 0.120, 0], z => {
     const xr = -edge([[0, 0.530], [0.170, 0.530], [0.220, 0.518], [0.270, 0.505], [0.5, 0.505]], z), xf = -edge([[0, 0.402], [0.120, 0.402], [0.150, 0.415], [0.5, 0.415]], z), c = 0.006;
-    return [[xr, 0.700 + c], [xr, 0.768 - c], [xr + c, 0.768], [xf - c, 0.768], [xf, 0.768 - c], [xf, 0.700 + c], [xf - c, 0.700], [xr + c, 0.700]];
+    const yt = SEAT - 0.0045, yb = edge([[0, SEAT - 0.0300], [0.270, SEAT - 0.0300], [0.380, SEAT - 0.0560], [0.5, SEAT - 0.0560]], z);
+    return [[xr, yb + c], [xr, yt - c], [xr + c, yt], [xf - c, yt], [xf, yt - c], [xf, yb + c], [xf - c, yb], [xr + c, yb]];
   });
-  B(plate([[-0.404, -0.107], [-0.404, 0.112], [-0.441, 0.112], [-0.441, -0.107]], 0.768, 0.771, [-0.038, 0.043].map(z => Array.from({ length: 14 }, (_, k) => [-0.419 + Math.cos(k / 7 * Math.PI) * 0.0085, z + Math.sin(k / 7 * Math.PI) * 0.0085]))));   // placa del centro, con sus agujeros
+  B(plate([[-0.404, -0.107], [-0.404, 0.112], [-0.441, 0.112], [-0.441, -0.107]], SEAT - 0.0045, SEAT - 0.0020, [-0.038, 0.043].map(z => Array.from({ length: 14 }, (_, k) => [-0.419 + Math.cos(k / 7 * Math.PI) * 0.0085, z + Math.sin(k / 7 * Math.PI) * 0.0085]))));   // placa del centro, con sus agujeros
   for (const s of S) {
-    B(rbox(0.088, 0.268, 0.078, 0.006), { p: [-0.460, 0.572, s * 0.432] });                                             // bajada al larguero
+    B(rbox(0.088, SEAT - 0.0100 - 0.438, 0.078, 0.006), { p: [-0.460, (SEAT - 0.0100 + 0.438) / 2, s * 0.432] });                                             // bajada al larguero
     const out = [[-0.325, 0.445], [-0.325, 0.600], [-0.520, 0.600], [-0.520, 0.475]].map(([x, z]) => [x, s * z]);
     B(plate(out, 0.438, 0.442, [[[-0.375, 0.508], [-0.375, 0.588], [-0.465, 0.588], [-0.465, 0.508]].map(([x, z]) => [x, s * z])]));
     for (const x of [-0.325, -0.517]) B(rbox(0.003, 0.030, 0.140, 0.001), { p: [x - 0.0015, 0.425, s * 0.529] });       // orillas dobladas
@@ -180,9 +184,9 @@ export function buildFrame(A, { rbox, cylX, cylY, cylZ, tube }) {
   // ——— torres de los puntales ———
   for (const s of S) {
     const xs = [0.106, 0.098, 0.090, 0.087, 0.04, -0.01, -0.06, -0.133];
-    B(loft(xs.map(x => { const P = fold(towerSkin(x), -0.003); return (s > 0 ? P : P.slice().reverse()).map(([z, y]) => [x, y, s * z]); })));
-    for (const [x, zw] of [[0.087, 0.350], [-0.130, 0.367]]) B(across([[zw, 0.430], [zw + 0.030, 0.430], [0.450, 0.595], [0.600, 0.640], [0.600, roofY(x, 0.600) - 0.002], [0.408, roofY(x, 0.408) - 0.002], [zw + 0.010, 0.612 + (x + 0.049) * 0.092], [zw, 0.560]].map(([z, y]) => [s * z, y]), x, x - 0.003));   // costados
-    B(loft([0.035, -0.100].map(x => [[0.598, 0], [0.634, 0.002], [0.634, -0.001], [0.598, -0.003]].map(([z, y]) => [x, roofY(x, 0.600) + y, s * z]))));   // orilla que va al costado de la carrocería
+    B(loft(xs.map(x => { const P = fold(towerSkin(x), -0.003); return (s > 0 ? P : P.slice().reverse()).map(([z, y]) => lean([x, y, s * z])); })), { kind: 'floorp' });
+    for (const [x, zw] of [[0.087, 0.350], [-0.130, 0.367]]) B(leaned(across([[zw, 0.430], [zw + 0.030, 0.430], [0.450, 0.595], [0.600, 0.640], [0.600, roofY(x, 0.600) - 0.002], [0.408, roofY(x, 0.408) - 0.002], [zw + 0.010, 0.612 + UP + (x + 0.049) * 0.092], [zw, 0.560 + UP]].map(([z, y]) => [s * z, y]), x, x - 0.003)), { kind: 'floorp' });   // costados
+    B(leaned(loft([0.035, -0.100].map(x => [[0.598, 0], [0.6245, 0.0015], [0.6245, -0.0015], [0.598, -0.003]].map(([z, y]) => [x, roofY(x, 0.600) + y, s * z])))), { kind: 'floorp' });   // orilla que va al costado de la carrocería
   }
 
   // ——— marco de la suspensión, con el asiento de la palanca central y las horquillas de las bandejas ———

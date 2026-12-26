@@ -25,7 +25,7 @@ async def main(dev, steps):
             await js("document.querySelector('#tb-hair [data-v=ext]').click()"); await pg.wait_for_timeout(1200); await shot('3_exterior')
         if 'cut' in steps or 'all' in steps:
             await js("document.querySelector('#tb-bcut [data-v=in]').click()"); await pg.wait_for_timeout(400)
-            for v in ['caja', 'mandos', 'admision', 'cabina']:
+            for v in ['caja', 'palanca', 'mandos', 'admision', 'cabina']:
                 await js(f"window.__viewer.setView('{v}', true)"); await pg.wait_for_timeout(1300); await shot('4_' + v)
         if 'fail' in steps or 'all' in steps:
             await js("window.__viewer.setView('iso', true)")

@@ -4,6 +4,7 @@
 // y las cañerías: láminas 77 a 83 del catálogo del furgón y las hojas 16-8, 18-2 y 18-49 del manual, a escala (aprox.).
 import * as THREE from 'three';
 import { WB, RW, STRUT, PCD, STUD0 } from './geom.js';
+import { MOUTH } from './seatbox3d.js';
 import { BK, solve, wearState, handbrake, FORCE_NORMAL } from './brakesim.js';
 import { railAt, flank, across, fold, loft, smooth, plate as sheet } from './frame3d.js';
 import { fillet } from './shift3d.js';
@@ -111,13 +112,14 @@ export function buildBrakes(ctx, { ELv, E }) {
   const MCW = (x, y, z) => mc.localToWorld(V(x, y, z));
 
   // ════════ DEPÓSITO REMOTO (punta izquierda del tablero, detrás de la ventana de su costado; foto y lámina 81) ════════
-  // frasco cilíndrico en su abrazadera, con el cuello inclinado hacia la puerta: se llena con la puerta abierta
-  const DEX = [0.3, 0.4, -0.25], res = group('deposito_freno', root, [0.4460, 1.0300, -0.5480], DEX), RT = 0.72;
+  // frasco cilíndrico en su abrazadera, con el cuello inclinado hacia atrás y hacia la puerta: la tapa asoma por la ventana del costado (medida en
+  // dos fotos de un furgón gemelo) y se llena con la puerta abierta
+  const DEX = [0.3, 0.4, -0.25], res = group('deposito_freno', root, [0.4600, 1.0260, -0.5430], DEX);
   const RS = (geo, kind, p, o = {}) => A('deposito_freno', geo, kind, { parent: res, p, ...o });
   RS(new THREE.LatheGeometry([[0.0010, -0.0440], [0.0270, -0.0440], [0.0310, -0.0400], [0.0310, 0.0300], [0.0290, 0.0350], [0.0180, 0.0385], [0.0010, 0.0385]].map(([r, y]) => new THREE.Vector2(r, y)), 40), 'resv', [0, 0, 0], { op: 0.45, double: true });
   const fluidRes = dyn(RS(cylY(0.0292, 1, 36), 'fluid', [0, 0, 0], { op: 0.8 }));
   for (const y of [-0.0210, 0.0190]) RS(new THREE.TorusGeometry(0.0311, 0.0007, 6, 40).rotateX(Math.PI / 2), 'dark', [0, y, 0]);                                   // MIN y MAX
-  { const nk = new THREE.Group(); nk.position.set(0, 0.0300, -0.0060); nk.rotation.x = -RT; res.add(nk); const N = (geo, kind, y, o = {}) => A('deposito_freno', geo, kind, { parent: nk, ...o, p: [0, y, 0] });
+  { const nk = new THREE.Group(); nk.position.set(0, 0.0300, -0.0060); nk.quaternion.setFromUnitVectors(V(0, 1, 0), V(-0.450, 0.850, -0.270).normalize()); res.add(nk); const N = (geo, kind, y, o = {}) => A('deposito_freno', geo, kind, { parent: nk, ...o, p: [0, y, 0] });
     N(cylY(0.0175, 0.0320, 28), 'resv', 0.0140, { op: 0.7 }); N(cylY(0.0232, 0.0130, 34), 'dark', 0.0360); N(cylY(0.0212, 0.0030, 34), 'dark', 0.0440);            // cuello y tapa
     for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; A('deposito_freno', rbox(0.0026, 0.0115, 0.0026, 0.0008), 'dark', { parent: nk, p: [Math.cos(a) * 0.0233, 0.0360, Math.sin(a) * 0.0233] }); }
     N(cylX(0.0062, 0.0200, 14).rotateY(0.4), 'plastic', 0.0480); }                                                    // conector del sensor de nivel, en la tapa
@@ -127,7 +129,7 @@ export function buildBrakes(ctx, { ELv, E }) {
   // mangueras a las dos bocas de la bomba: la primaria mide 240 mm (lámina 78) y va a la primera cámara
   for (const [k, x] of [[0, 0.0130], [1, -0.0130]]) {
     const a = res.localToWorld(V(x, -0.0520, 0)), b = MCW(NIP[k], 0.0355, 0.0250), q = MCW(NIP[k], 0.0355, 0.0560);
-    A('deposito_freno', tube([a, a.clone().add(V(0.002, -0.022, 0.002)), ...(k ? [V(0.4080, 0.9400, -0.5360), V(0.3680, 0.9680, -0.5020)] : [V(0.4560, 0.9160, -0.5440), V(0.4380, 0.8980, -0.5320), V(0.4130, 0.9130, -0.5080), V(0.4030, 0.9440, -0.4840)]), q, b], 0.0056, false, 60), 'hose', { ex: [0.3, 0.35, -0.2] });
+    A('deposito_freno', tube([a, a.clone().add(V(0.002, -0.022, 0.002)), ...(k ? [V(0.4320, 0.9340, -0.5250), V(0.4150, 0.9540, -0.5000), V(0.4090, 0.9840, -0.4780)] : [V(0.4820, 0.9050, -0.5300), V(0.4780, 0.8930, -0.5050), V(0.4680, 0.9150, -0.4800)]), q, b], 0.0056, false, 60), 'hose', { ex: [0.3, 0.35, -0.2] });
     for (const c of [a.clone().add(V(0, -0.006, 0)), MCW(NIP[k], 0.0355, 0.0270)]) { const m = A('deposito_freno', new THREE.TorusGeometry(0.0062, 0.0011, 6, 22), 'steel', { p: c.toArray(), ex: [0.3, 0.35, -0.2] }); if (c.y > a.y - 0.007 && c.z < -0.52) m.rotation.x = Math.PI / 2; }
   }
 
@@ -144,10 +146,10 @@ export function buildBrakes(ctx, { ELv, E }) {
   const J5 = V(0.327, 0.4240, 0.108);
   A('canerias', rbox(0.0500, 0.0200, 0.0260, 0.004), 'brass', { p: J5.toArray(), ex: CEX }); N5(cylY(0.0100, 0.0040, 18), 'steel', [J5.x + 0.001, J5.y + 0.0120, J5.z]); N5(cylY(0.0046, 0.0360, 12), 'chrome', [J5.x + 0.001, J5.y + 0.0040, J5.z]); N5(cylY(0.0080, 0.0056, 6), 'chrome', [J5.x + 0.001, J5.y - 0.0132, J5.z]);
   for (const [dx, dz, q] of [[0.0290, 0.0065, 0], [0.0290, -0.0065, 0], [-0.0290, 0.0060, 0], [0.0060, -0.0170, 1], [-0.0120, 0.0170, 1]]) N5(q ? cylZ(0.0056, 0.0110, 6) : cylX(0.0056, 0.0110, 6), 'steel', [J5.x + dx, J5.y, J5.z + dz]);
-  const topF = [MCW(OUT[0], 0.0400, 0), MCW(0.1590, 0.0660, 0), MCW(0.1480, 0.0900, -0.001), MCW(0.1200, 0.1005, -0.003), MCW(0.0600, 0.1015, -0.006), MCW(0.0120, 0.1010, -0.012), MCW(-0.0300, 0.0970, -0.024)];
-  const topR = [MCW(OUT[1], 0.0400, 0), MCW(0.2115, 0.0580, -0.001), MCW(0.1980, 0.0800, -0.006), MCW(0.1700, 0.0905, -0.0115), MCW(0.1200, 0.0915, -0.0125), MCW(0.0600, 0.0925, -0.0155), MCW(0.0120, 0.0920, -0.0215), MCW(-0.0300, 0.0880, -0.0335)];
-  LN([...topF, [0.6040, 0.9040, -0.3620], [0.6190, 0.8740, -0.3540], [0.6300, 0.8560, -0.3320], [0.6325, 0.8490, -0.3000], [0.6325, 0.8440, -0.2200], [0.6325, 0.8330, -0.1200], [0.6310, 0.8000, -0.0560], [0.6290, 0.7300, -0.0360], [0.6240, 0.6200, -0.0345], [0.6090, 0.5100, -0.0345], [0.6000, 0.4600, -0.0345], [0.5980, 0.4180, -0.0335], [0.5850, 0.3965, -0.0280], [0.5450, 0.3920, -0.0090], [0.4700, 0.3915, 0.0310], [0.4120, 0.3940, 0.0700], [0.3780, 0.4080, 0.1010], [J5.x + 0.0330, J5.y, J5.z + 0.0065]], 'f', 'copper', pipe);
-  LN([...topR, [0.5990, 0.8940, -0.3560], [0.6165, 0.8640, -0.3480], [0.6290, 0.8460, -0.3250], [0.6325, 0.8400, -0.2950], [0.6325, 0.8350, -0.2200], [0.6325, 0.8240, -0.1240], [0.6310, 0.7940, -0.0650], [0.6290, 0.7300, -0.0455], [0.6240, 0.6200, -0.0440], [0.6090, 0.5100, -0.0440], [0.6000, 0.4600, -0.0440], [0.5980, 0.4180, -0.0430], [0.5850, 0.3965, -0.0375], [0.5450, 0.3920, -0.0185], [0.4700, 0.3915, 0.0215], [0.4060, 0.3940, 0.0630], [0.3740, 0.4080, 0.0890], [J5.x + 0.0330, J5.y, J5.z - 0.0065]], 'rm', 'copper', pipe);
+  const topF = [[0.4270, 0.9960, -0.4050], [0.4236, 1.0071, -0.3999], [0.4316, 0.9862, -0.3861], [0.4403, 0.9712, -0.3663], [0.4515, 0.9600, -0.3451], [0.4634, 0.9497, -0.3239], [0.4769, 0.9378, -0.3047], [0.4935, 0.9236, -0.2899], [0.5132, 0.9098, -0.2789], [0.5342, 0.8964, -0.2701], [0.5559, 0.8832, -0.2626], [0.5779, 0.8701, -0.2562], [0.6003, 0.8573, -0.2504], [0.6236, 0.8466, -0.2446], [0.6320, 0.8440, -0.2200]];
+  const topR = [[0.3870, 1.0300, -0.4050], [0.3900, 1.0404, -0.4057], [0.4120, 1.0254, -0.4050], [0.4358, 1.0135, -0.4037], [0.4581, 0.9993, -0.4080], [0.4807, 0.9853, -0.4105], [0.5051, 0.9744, -0.4080], [0.5305, 0.9673, -0.4036], [0.5548, 0.9580, -0.3973], [0.5757, 0.9432, -0.3894], [0.5931, 0.9245, -0.3811], [0.6068, 0.9035, -0.3718], [0.6136, 0.8811, -0.3588], [0.6153, 0.8590, -0.3439], [0.6290, 0.8460, -0.3250]];
+  LN([...topF, [0.6325, 0.8330, -0.1200], [0.6310, 0.8000, -0.0560], [0.6290, 0.7300, -0.0360], [0.6240, 0.6200, -0.0345], [0.6090, 0.5100, -0.0345], [0.6000, 0.4600, -0.0345], [0.5980, 0.4180, -0.0335], [0.5850, 0.3965, -0.0280], [0.5450, 0.3920, -0.0090], [0.4700, 0.3915, 0.0310], [0.4120, 0.3940, 0.0700], [0.3780, 0.4080, 0.1010], [J5.x + 0.0330, J5.y, J5.z + 0.0065]], 'f', 'copper', pipe);
+  LN([...topR, [0.6325, 0.8400, -0.2950], [0.6325, 0.8350, -0.2200], [0.6325, 0.8240, -0.1240], [0.6310, 0.7940, -0.0650], [0.6290, 0.7300, -0.0455], [0.6240, 0.6200, -0.0440], [0.6090, 0.5100, -0.0440], [0.6000, 0.4600, -0.0440], [0.5980, 0.4180, -0.0430], [0.5850, 0.3965, -0.0375], [0.5450, 0.3920, -0.0185], [0.4700, 0.3915, 0.0215], [0.4060, 0.3940, 0.0630], [0.3740, 0.4080, 0.0890], [J5.x + 0.0330, J5.y, J5.z - 0.0065]], 'rm', 'copper', pipe);
   for (const [x, y, z] of [[0.6370, 0.8390, -0.1800], [0.6330, 0.7000, -0.0405]]) N5(rbox(0.0040, z < -0.1 ? 0.0300 : 0.0140, z < -0.1 ? 0.0140 : 0.0300, 0.001), 'steel', [x, y, z]);                            // grapas a la lata
   for (const z of [-0.0440, -0.0345]) N5(cylY(0.0062, 0.0100, 16), 'rubber', [0.6000, 0.4550, z]);
   const FB = s => V(0.056, 0.4470, s * 0.392);  // soporte del flexible, dentro de la torre: el tubo llega por arriba y el flexible sale hacia abajo
@@ -327,36 +329,36 @@ export function buildBrakes(ctx, { ELv, E }) {
   }
 
   // ════════ FRENO DE MANO: palanca con trinquete, cable al ecualizador y a cada tambor ════════
-  // La palanca va al lado de la de cambios, hacia el conductor (dueño), tomada con dos pernos al frente de la caja de los asientos: en reposo
-  // queda inclinada hacia adelante y se tira hacia atrás. Forma: lámina 93 del catálogo; inclinación, figura de la hoja 18-48 del manual;
-  // tamaño y altura del pivote, a escala de esos dibujos (aprox.). Marco de la palanca: x a lo largo del tubo, y hacia atrás y arriba.
-  const HBP = V(0.180, 0.742, -0.078), HB0 = 1.012, HBN = 0.054, HBX = [0, 0.25, 0], HW = 0.136;      // pivote, ángulo en reposo (58°), giro por muesca y cara del frente de la caja
+  // La palanca va al lado de la de cambios, hacia el copiloto (dueño), tomada al frente de la caja de los asientos, y sale por la boca de la consola:
+  // en reposo queda inclinada hacia adelante y se tira hacia atrás. Forma: lámina 93 del catálogo; largo, grueso, inclinación y lugar: seis fotos de un
+  // furgón gemelo (±5 mm; el pivote, tapado por la consola, se deduce). Marco de la palanca: x a lo largo del tubo, y hacia atrás y arriba.
+  const HBP = V(0.178, 0.646, MOUTH.z), HB0 = 0.663, HBN = 0.054, HBX = [0, 0.25, 0], HW = 0.1105;      // pivote, ángulo en reposo (38°), giro por muesca y cara del frente de la caja
   const H = (geo, kind, o = {}) => A('freno_mano', geo, kind, { ex: HBX, ...o });
   const lever = group('freno_mano', root, HBP.toArray(), HBX);
   { const P = (geo, kind, p = [0, 0, 0], o = {}) => A('freno_mano', geo, kind, { parent: lever, p, ...o });
-    P(cylX(0.0118, 0.170, 24), 'dark', [0.0920, 0.0285, 0]);                                                  // tubo
-    P(smooth(loft([[0.1490, 0.0125], [0.1500, 0.0142], [0.1560, 0.0148], [0.1900, 0.0152], [0.2280, 0.0150], [0.2440, 0.0143], [0.2505, 0.0125], [0.2525, 0.0090]].map(([x, r]) => Array.from({ length: 24 }, (_, k) => { const t = k / 24 * Math.PI * 2; return [x, 0.0285 + r * Math.cos(t), r * 0.94 * Math.sin(t)]; }))), 0.8), 'rubber');   // empuñadura
-    for (const x of [0.165, 0.176, 0.187, 0.198, 0.209, 0.220, 0.231]) P(new THREE.TorusGeometry(0.0151, 0.0009, 6, 28).rotateY(Math.PI / 2), 'rubber', [x, 0.0285, 0], { s: [1, 1, 0.94] });   // anillos de agarre
-    P(cylX(0.0058, 0.0150, 16), 'plastic', [0.2580, 0.0285, 0]); P(new THREE.SphereGeometry(0.0058, 14, 10), 'plastic', [0.2655, 0.0285, 0], { s: [0.6, 1, 1] });    // botón que suelta el trinquete
-    const side = fillet([[0.1290, 0.0290], [-0.0190, 0.0290], [-0.0170, -0.0180], [-0.0235, -0.0500], [-0.0100, -0.0600], [0.1250, 0.0180]], [0.003, 0.010, 0.012, 0.007, 0.010, 0.004]);
+    P(cylX(0.0106, 0.1420, 24), 'dark', [0.0780, 0.0285, 0]);                                                  // tubo
+    P(smooth(loft([[0.1432, 0.0104], [0.1434, 0.0117], [0.1450, 0.0121], [0.1700, 0.0127], [0.1950, 0.0132], [0.2150, 0.0132], [0.2235, 0.0126], [0.2275, 0.0110], [0.2290, 0.0080]].map(([x, r]) => Array.from({ length: 28 }, (_, k) => { const t = k / 28 * Math.PI * 2; return [x, 0.0285 + r * Math.cos(t), r * Math.sin(t)]; }))), 0.8), 'rubber');   // empuñadura lisa, apenas más gruesa hacia la punta
+    P(cylX(0.0060, 0.0090, 18), 'steel', [0.2320, 0.0285, 0]); P(new THREE.SphereGeometry(0.0060, 16, 10), 'steel', [0.2364, 0.0285, 0], { s: [0.35, 1, 1] });    // botón que suelta el trinquete
+    const side = fillet([[0.1080, 0.0350], [-0.0190, 0.0350], [-0.0170, -0.0180], [-0.0235, -0.0500], [-0.0100, -0.0600], [0.0200, -0.0500], [0.0447, -0.0337], [0.0620, -0.0210], [0.0960, 0.0160]], [0.003, 0.010, 0.012, 0.007, 0.010, 0.010, 0.008, 0.008, 0.006]);
     const eye = (x, y, r) => Array.from({ length: 14 }, (_, k) => [x + r * Math.cos(k / 14 * Math.PI * 2), y + r * Math.sin(k / 14 * Math.PI * 2)]);
-    for (const z of [-0.0100, 0.0080]) P(flank(side, z, z + 0.0020, [eye(0.0613, -0.0039, 0.0042), eye(0, 0, 0.0044), eye(-0.0147, -0.0505, 0.0040)]), 'steel');   // dos chapas en triángulo…
-    P(rbox(0.1520, 0.0020, 0.0200, 0.0008), 'steel', [0.0590, -0.0215, 0], { r: [0, 0, 0.5310] });               // …unidas por el borde de adelante
-    P(cylZ(0.0040, 0.0260, 12), 'machined', [0.0613, -0.0039, 0]); P(rbox(0.0300, 0.0085, 0.0040, 0.0015), 'machined', [0.0480, -0.0060, 0], { r: [0, 0, 0.12] });   // uña del trinquete y su eje
+    for (const z of [-0.0105, 0.0085]) P(flank(side, z, z + 0.0020, [eye(0.0613, -0.0039, 0.0042), eye(0, 0, 0.0044), eye(-0.0147, -0.0505, 0.0040)]), 'dark');   // dos chapas que abrazan el tubo…
+    { const e = [[0.0960, 0.0160], [0.0620, -0.0210], [0.0447, -0.0337], [0.0200, -0.0500]]; for (let k = 0; k < 3; k++) { const [a, b] = [e[k], e[k + 1]], d = [a[0] - b[0], a[1] - b[1]], l = Math.hypot(...d); P(rbox(l + 0.0010, 0.0020, 0.0200, 0.0006), 'dark', [(a[0] + b[0]) / 2 - d[1] / l * 0.0012, (a[1] + b[1]) / 2 + d[0] / l * 0.0012, 0], { r: [0, 0, Math.atan2(d[1], d[0])] }); } }   // …unidas por el borde de adelante
+    P(cylZ(0.0040, 0.0230, 12), 'machined', [0.0613, -0.0039, 0]); for (const q of [-1, 1]) { const g = new THREE.SphereGeometry(0.0060, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2); g.rotateX(q * Math.PI / 2); P(g, 'chrome', [0.0613, -0.0039, q * 0.0106], { s: [1, 1, 0.5] }); }   // remache de la uña
+    P(rbox(0.0300, 0.0085, 0.0040, 0.0015), 'machined', [0.0480, -0.0060, 0], { r: [0, 0, 0.12] });   // uña del trinquete
     P(cylZ(0.0038, 0.0270, 12), 'machined', [-0.0147, -0.0505, 0]); }
   H(cylZ(0.0042, 0.0320, 14), 'machined', { p: HBP.toArray() });                                               // eje
-  for (const s of [-1, 1]) H(cylZ(0.0072, 0.0032, 6), 'chrome', { p: [HBP.x, HBP.y, HBP.z + s * 0.0160] });
+  for (const s of [-1, 1]) H(cylZ(0.0072, 0.0026, 6), 'chrome', { p: [HBP.x, HBP.y, HBP.z + s * 0.0152] });
   // soporte: dos orejas al eje y base al frente de la caja, con un perno arriba a la derecha y otro abajo a la izquierda (lámina 93)
-  for (const z of [-0.0135, 0.0115]) H(flank(fillet([[HW + 0.001, HBP.y - 0.026], [HW + 0.001, HBP.y + 0.024], [HBP.x - 0.012, HBP.y + 0.014], [HBP.x + 0.010, HBP.y + 0.007], [HBP.x + 0.009, HBP.y - 0.010], [HBP.x - 0.016, HBP.y - 0.022]], [0, 0, 0.010, 0.007, 0.007, 0.010]), HBP.z + z, HBP.z + z + 0.0020), 'steel');
-  { const Z = HBP.z, Y = HBP.y; H(across(fillet([[Z - 0.0400, Y - 0.0340], [Z - 0.0400, Y - 0.0060], [Z - 0.0135, Y + 0.0040], [Z - 0.0135, Y + 0.0240], [Z + 0.0135, Y + 0.0330], [Z + 0.0400, Y + 0.0330], [Z + 0.0400, Y + 0.0080], [Z + 0.0135, Y - 0.0040], [Z + 0.0135, Y - 0.0260], [Z - 0.0135, Y - 0.0340]], 0.007), HW + 0.0030, HW + 0.0004), 'steel');
-    for (const [z, y] of [[0.0270, 0.0200], [-0.0270, -0.0200]]) { H(cylX(0.0092, 0.0016, 18), 'bar', { p: [HW + 0.0040, Y + y, Z + z] }); H(cylX(0.0066, 0.0052, 6), 'chrome', { p: [HW + 0.0074, Y + y, Z + z] }); } }
-  H(sector(0.0300, 0.0440, 0.10, 1.72, 16), 'machined', { p: [HBP.x, HBP.y, HBP.z - 0.0016], s: [1, 1, 0.0032] });                                              // sector dentado, fijo al soporte
-  for (let k = 0; k < 13; k++) { const t = 0.16 + k * 0.118; H(rbox(0.0034, 0.0036, 0.0032, 0.0006), 'machined', { p: [HBP.x + 0.0446 * Math.cos(t), HBP.y + 0.0446 * Math.sin(t), HBP.z], r: [0, 0, t + 0.5] }); }
+  for (const z of [-0.0135, 0.0115]) H(flank(fillet([[HW + 0.001, HBP.y - 0.030], [HW + 0.001, HBP.y + 0.022], [HBP.x - 0.030, HBP.y + 0.016], [HBP.x + 0.008, HBP.y + 0.009], [HBP.x + 0.009, HBP.y - 0.010], [HBP.x - 0.020, HBP.y - 0.020]], [0, 0, 0.014, 0.008, 0.008, 0.012]), HBP.z + z, HBP.z + z + 0.0020), 'steel');
+  { const Z = HBP.z, Y = HBP.y - 0.004; H(across(fillet([[Z - 0.0400, Y - 0.0340], [Z - 0.0400, Y - 0.0060], [Z - 0.0135, Y + 0.0040], [Z - 0.0135, Y + 0.0240], [Z + 0.0135, Y + 0.0260], [Z + 0.0400, Y + 0.0260], [Z + 0.0400, Y + 0.0030], [Z + 0.0135, Y - 0.0060], [Z + 0.0135, Y - 0.0290], [Z - 0.0135, Y - 0.0340]], 0.007), HW + 0.0030, HW + 0.0004), 'steel');
+    for (const [z, y] of [[0.0270, 0.0130], [-0.0270, -0.0210]]) { H(cylX(0.0092, 0.0016, 18), 'bar', { p: [HW + 0.0040, Y + y, Z + z] }); H(cylX(0.0066, 0.0052, 6), 'chrome', { p: [HW + 0.0074, Y + y, Z + z] }); } }
+  H(sector(0.0300, 0.0440, -0.25, 1.37, 16), 'machined', { p: [HBP.x, HBP.y, HBP.z - 0.0016], s: [1, 1, 0.0032] });                                              // sector dentado, fijo al soporte
+  for (let k = 0; k < 13; k++) { const t = -0.19 + k * 0.118; H(rbox(0.0034, 0.0036, 0.0032, 0.0006), 'machined', { p: [HBP.x + 0.0446 * Math.cos(t), HBP.y + 0.0446 * Math.sin(t), HBP.z], r: [0, 0, t + 0.5] }); }
   // comienzo del cable: ojo en la punta de abajo de las chapas, vástago con tuerca de regulación y goma que cruza el frente de la caja
-  const HBG = V(HW + 0.0300, 0.7035, HBP.z), hbG = group('freno_mano', root, [0, 0, 0], HBX), hbM = (geo, kind) => dyn(A('freno_mano', geo, kind, { parent: hbG }));
+  const HBG = V(HW + 0.0300, 0.5985, HBP.z), hbG = group('freno_mano', root, [0, 0, 0], HBX), hbM = (geo, kind) => dyn(A('freno_mano', geo, kind, { parent: hbG }));
   const hbEye = hbM(cylZ(0.0070, 0.0062, 18), 'dark'), hbRod = hbM(cylY(0.0026, 1, 10), 'machined'), hbNut = hbM(cylX(0.0062, 0.0080, 6), 'brass');
-  for (let k = 0; k < 6; k++) H(new THREE.TorusGeometry(0.0056 + k * 0.0006, 0.0021, 8, 20).rotateY(Math.PI / 2), 'rubber', { p: [HW + 0.0285 - k * 0.0042, HBG.y, HBG.z] });
-  for (const x of [HW + 0.0030, HW - 0.0060]) H(cylX(0.0125, 0.0042, 20), 'rubber', { p: [x, HBG.y, HBG.z] });                                                   // pasamuros
+  for (let k = 0; k < 6; k++) H(new THREE.TorusGeometry(0.0056 + k * 0.0006, 0.0021, 8, 20).rotateY(Math.PI / 2), 'rubber', { p: [HW + 0.0285 - k * 0.0038, HBG.y, HBG.z] });
+  for (const x of [HW + 0.0062, HW - 0.0020]) H(cylX(0.0125, 0.0042, 20), 'rubber', { p: [x, HBG.y, HBG.z] });                                                   // pasamuros
   const hbV = new THREE.Vector3(), hbU = new THREE.Vector3(), hbQ = V(0, 1, 0);
   function poseHand(n) {                                                                                         // n: muescas
     const t = HB0 + n * HBN, c = Math.cos(t), q = Math.sin(t); lever.rotation.z = t;
@@ -364,10 +366,10 @@ export function buildBrakes(ctx, { ELv, E }) {
     hbU.copy(HBG).sub(hbV); const l = hbU.length(); hbRod.position.copy(hbV).addScaledVector(hbU, 0.5); hbRod.scale.y = l; hbU.normalize(); hbRod.quaternion.setFromUnitVectors(hbQ, hbU);
     hbNut.position.copy(hbV).addScaledVector(hbU, 0.0140); hbNut.rotation.z = Math.atan2(hbU.y, hbU.x);
   }
-  // el cable cruza el frente de la caja, pasa sobre la tapa del radiador hacia el copiloto, baja por fuera de su plancha derecha y sigue junto al larguero; vuelve al
-  // centro por sobre el estanque y llega al ecualizador, encima del cardán (planta 18-49 y 18-50 del manual; las alturas, supuestas)
+  // el cable cruza el frente de la caja, pasa por delante del radiador hacia el copiloto y por la muesca de su plancha derecha, baja y sigue junto al
+  // larguero; vuelve al centro por sobre el estanque y llega al ecualizador, encima del cardán (planta 18-49 y 18-50 del manual; las alturas, supuestas)
   const EQ = V(-1.475, 0.470, 0);
-  A('freno_mano', tube([[HW - 0.004, HBG.y, HBG.z], [0.1235, 0.7045, -0.0730], [0.1175, 0.7100, -0.0283], [0.1108, 0.7170, 0.0368], [0.1072, 0.7222, 0.1173], [0.1053, 0.7233, 0.2010], [0.1056, 0.7091, 0.2743], [0.1007, 0.6664, 0.3116], [0.0893, 0.6031, 0.3117], [0.0757, 0.5377, 0.2979], [0.0616, 0.4822, 0.2784], [0.0463, 0.4377, 0.2640], [0.0064, 0.4212, 0.2786], [-0.0499, 0.379, 0.2767], [-0.0988, 0.3541, 0.2718], [-0.1493, 0.3385, 0.2709], [-0.2021, 0.3363, 0.2746], [-0.251, 0.3479, 0.2861], [-0.2898, 0.3657, 0.3141], [-0.334, 0.379, 0.349], [-0.436, 0.362, 0.376], [-0.581, 0.350, 0.388], [-0.757, 0.345, 0.389], [-0.870, 0.349, 0.390], [-0.955, 0.362, 0.3915], [-1.010, 0.3725, 0.3915], [-1.100, 0.3735, 0.3915], [-1.150, 0.384, 0.392], [-1.200, 0.422, 0.393], [-1.245, 0.462, 0.382], [-1.285, 0.4815, 0.337], [-1.324, 0.4830, 0.269], [-1.388, 0.4830, 0.147], [-1.440, 0.479, 0.040], EQ.clone().add(V(0.013, 0, 0.004))], 0.0030, false, 230), 'steel', { ex: [0, 0.1, 0], noAnchor: true });
+  A('freno_mano', tube([[HW - 0.004, HBG.y, HBG.z], [0.1010, 0.5980, 0.0720], [0.0897, 0.5937, 0.1433], [0.0972, 0.5915, 0.2156], [0.0970, 0.5850, 0.2660], [0.0800, 0.5650, 0.2885], [0.0305, 0.5230, 0.2892], [-0.0218, 0.4739, 0.2809], [-0.0626, 0.4167, 0.2642], [-0.0988, 0.3541, 0.2718], [-0.1493, 0.3385, 0.2709], [-0.2021, 0.3363, 0.2746], [-0.251, 0.3479, 0.2861], [-0.2898, 0.3657, 0.3141], [-0.334, 0.379, 0.349], [-0.436, 0.362, 0.376], [-0.581, 0.350, 0.388], [-0.757, 0.345, 0.389], [-0.870, 0.349, 0.390], [-0.955, 0.362, 0.3915], [-1.010, 0.3725, 0.3915], [-1.100, 0.3735, 0.3915], [-1.150, 0.384, 0.392], [-1.200, 0.422, 0.393], [-1.245, 0.462, 0.382], [-1.285, 0.4815, 0.337], [-1.324, 0.4830, 0.269], [-1.388, 0.4830, 0.147], [-1.440, 0.479, 0.040], EQ.clone().add(V(0.013, 0, 0.004))], 0.0030, false, 230), 'steel', { ex: [0, 0.1, 0], noAnchor: true });
   const eq = group('freno_mano', root, EQ.toArray(), [0, -0.1, 0]);
   A('freno_mano', rbox(0.016, 0.012, 0.074, 0.004), 'dark', { parent: eq, noAnchor: true });
   // los dos cables de atrás pasan por los ganchos del travesaño 6 y de ahí bajan a cada rueda
@@ -381,15 +383,19 @@ export function buildBrakes(ctx, { ELv, E }) {
   // sale por el lado del copiloto, pasa sobre el servofreno y baja junto a la lata de adelante; un tubo sigue bajo el piso, entre los largueros, y sube
   // por fuera de la plancha izquierda del radiador; el otro cruza sobre el ventilador, entre la tapa de válvulas y el múltiple (recorrido supuesto)
   const cv = MCW(VX[0] + 0.0105, VX[1] + 0.0240, VX[2]), mani = ELv(E.pts.vac);
-  const VP = [cv, MCW(VX[0] + 0.0060, VX[1] + 0.0400, VX[2]), [0.4840, 0.9820, -0.3530], [0.5120, 0.9600, -0.3490], [0.5520, 0.9290, -0.3480], [0.5820, 0.8840, -0.3510], [0.5940, 0.8240, -0.3560], [0.5950, 0.7500, -0.3580], [0.5930, 0.6900, -0.3600],
-    [0.592, 0.627, -0.353], [0.585, 0.550, -0.350], [0.566, 0.478, -0.350], [0.559, 0.438, -0.347], [0.541, 0.420, -0.341], [0.490, 0.418, -0.335], [0.425, 0.402, -0.326], [0.372, 0.368, -0.286], [0.329, 0.340, -0.238], [0.272, 0.335, -0.203], [0.206, 0.354, -0.210], [0.1475, 0.3857, -0.2233], [0.1015, 0.4292, -0.2455], [0.0798, 0.4829, -0.2778], [0.0702, 0.5501, -0.3004],
-    [0.0597, 0.6196, -0.3086], [0.0374, 0.6793, -0.2968], [-0.0052, 0.7205, -0.2598], [-0.0699, 0.7325, -0.1955], [-0.152, 0.728, -0.130], [-0.251, 0.715, -0.089], [-0.334, 0.707, -0.050], [-0.382, 0.677, -0.028], mani];
+  // cinco tramos, uno a continuación del otro: manguera, tubo, manguera, tubo y manguera
+  const VT = [[cv, MCW(VX[0] + 0.0060, VX[1] + 0.0400, VX[2]), [0.5623, 0.9419, -0.3567], [0.5938, 0.8864, -0.3573], [0.6011, 0.8209, -0.3592], [0.6031, 0.7551, -0.3597], [0.5930, 0.6900, -0.3600]],
+    [[0.592, 0.627, -0.353], [0.585, 0.550, -0.350], [0.566, 0.478, -0.350], [0.559, 0.438, -0.347], [0.541, 0.420, -0.341], [0.490, 0.418, -0.335], [0.425, 0.402, -0.326], [0.372, 0.368, -0.286], [0.329, 0.340, -0.238], [0.272, 0.335, -0.203], [0.2060, 0.3540, -0.2100], [0.1652, 0.3842, -0.2269], [0.1226, 0.4146, -0.2381], [0.0989, 0.4547, -0.2637], [0.0814, 0.5011, -0.2839], [0.0702, 0.5501, -0.3004]],
+    [[0.0650, 0.5827, -0.3033], [0.0537, 0.6133, -0.2964], [0.0412, 0.6433, -0.2887], [0.0132, 0.6510, -0.2838], [-0.0181, 0.6484, -0.2731], [-0.0392, 0.6616, -0.2513], [-0.0504, 0.6748, -0.2229]],
+    [[-0.0661, 0.6780, -0.1948], [-0.0906, 0.6716, -0.1733], [-0.1168, 0.6653, -0.1537], [-0.1441, 0.6598, -0.1352], [-0.1724, 0.6544, -0.1184], [-0.2017, 0.6483, -0.1038], [-0.2318, 0.6409, -0.0914]],
+    [[-0.2625, 0.6329, -0.0811], [-0.2945, 0.6280, -0.0732], [-0.3264, 0.6312, -0.0643], [-0.3556, 0.6398, -0.0509], [-0.3798, 0.6492, -0.0301], mani]], VP = VT.flat();
   { const cur = new THREE.CatmullRomCurve3(VP.map(p => (Array.isArray(p) ? V(...p) : p)), false, 'catmullrom', 0.35), at = i => cur.getPoint(i / (VP.length - 1)), VEX = [0.2, 0.2, -0.1];
-    for (const [i0, i1, r, kind] of [[0, 8.25, 0.0066, 'hose'], [7.9, 23.25, 0.0048, 'steel'], [22.9, 26.25, 0.0066, 'hose'], [25.9, 29.25, 0.0048, 'steel'], [28.9, 32, 0.0066, 'hose']]) {
+    let a = -1; const J = VT.map(t => (a += t.length));                                        // último punto de cada tramo
+    for (const [i0, i1, r, kind] of [[0, J[0] + 0.25, 0.0066, 'hose'], [J[0] - 0.1, J[1] + 0.25, 0.0048, 'steel'], [J[1] - 0.1, J[2] + 0.25, 0.0066, 'hose'], [J[2] - 0.1, J[3] + 0.25, 0.0048, 'steel'], [J[3] - 0.1, J[4], 0.0066, 'hose']]) {
       const n = Math.ceil((i1 - i0) * 5); A('servofreno', tube(Array.from({ length: n + 1 }, (_, k) => at(i0 + (i1 - i0) * k / n)), r, false, n * 3), kind, { press: 'v', ex: VEX, noAnchor: true }); }
     A('servofreno', cylX(0.0088, 0.0090, 18), 'rubber', { p: [0.4712, 0.4146, -0.3323], ex: VEX, noAnchor: true });                                   // goma donde cruza la pared de atrás del travesaño delantero
-    for (const i of [8.25, 22.9, 26.25, 28.9]) { const m = A('servofreno', new THREE.TorusGeometry(0.0056, 0.0012, 6, 20), 'hose', { p: at(i).toArray(), ex: VEX, noAnchor: true }); m.quaternion.setFromUnitVectors(V(0, 0, 1), at(i + 0.05).sub(at(i - 0.05)).normalize()); }   // punta de cada manguera, calzada en el tubo
-    for (const i of [8.0, 23.0, 26.0, 29.0]) { const m = A('servofreno', new THREE.TorusGeometry(0.0074, 0.0011, 6, 24), 'steel', { p: at(i).toArray(), ex: VEX, noAnchor: true }); m.quaternion.setFromUnitVectors(V(0, 0, 1), at(i + 0.05).sub(at(i - 0.05)).normalize()); } }      // abrazaderas
+    for (const i of [J[0] + 0.25, J[1] - 0.1, J[2] + 0.25, J[3] - 0.1]) { const m = A('servofreno', new THREE.TorusGeometry(0.0056, 0.0012, 6, 20), 'hose', { p: at(i).toArray(), ex: VEX, noAnchor: true }); m.quaternion.setFromUnitVectors(V(0, 0, 1), at(i + 0.05).sub(at(i - 0.05)).normalize()); }   // punta de cada manguera, calzada en el tubo
+    for (const i of [J[0], J[1] + 0.05, J[2], J[3] + 0.1]) { const m = A('servofreno', new THREE.TorusGeometry(0.0074, 0.0011, 6, 24), 'steel', { p: at(i).toArray(), ex: VEX, noAnchor: true }); m.quaternion.setFromUnitVectors(V(0, 0, 1), at(i + 0.05).sub(at(i - 0.05)).normalize()); } }      // abrazaderas
 
   // ════════ marcas de fallas (sólo se ven al simularlas) ════════
   const mark = (part, geo, kind, p) => { const m = dyn(A(part, geo, kind, { p: p.toArray(), pick: false, noAnchor: true })); m.visible = false; return m; };

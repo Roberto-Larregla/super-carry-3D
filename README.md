@@ -15,7 +15,7 @@ Incluye:
 - **Transmisión:** embrague, caja de 5 marchas por dentro, cardán y puente trasero, pasando los cambios.
 - **Frenos:** pedal, servofreno, bomba tándem, discos, tambores y freno de mano, con presión, cortes, fallas y desgaste.
 - **Refrigeración:** radiador, ventilador, bomba, termostato y depósito, con la temperatura en marcha.
-- **Calefacción:** caja, ventilador, toma de aire, salidas y mandos, con el recorrido del aire y del agua.
+- **Calefacción:** caja con sus compuertas, la palanca y las piolas que las mueven, ventilador, ductos y mandos, con el recorrido del aire y del agua en cada modo.
 - **Eléctrico:** batería, partida, carga, encendido, fusibles, luces, tablero, radio y parlantes, con la corriente animada.
 - **Escape:** múltiple, catalizador, silenciador, gomas y protectores de calor.
 
@@ -29,19 +29,24 @@ Todo comparte un solo motor, una sola batería y una sola carga. Trae además el
 | `src/body3d.js` | Carrocería medida en las fotos, luces, parachoques, parrilla y ruedas |
 | `src/inner3d.js` | Carrocería por dentro: pilares, contrapuertas, zócalos, marco del portalón, burletes y tapiz del techo |
 | `src/doors3d.js` | Puertas por dentro: forros, manillas, alzavidrios, chapas, bisagras, rieles y rodillos de las correderas, y amortiguadores del portalón |
+| `src/dash3d.js` | Tablero: visera de los relojes, bandeja, guantera, rejillas, casilleros, hueco de la radio y cenicero |
+| `src/steer3d.js` | Volante, cubierta de la columna, palancas y chapa |
+| `src/seatbox3d.js` | Plataforma de los asientos con su frente, y consola |
 | `src/cabin3d.js` | Asientos con su reclinador, cinturones, parasoles, espejo interior y agarraderas |
 | `src/van3d.js` | Arma el furgón: motor en su lugar, embrague con su pedal y piola, batería, bobina e interior |
 | `src/exhaust3d.js` | Escape: tubo delantero, catalizador, silenciador, gomas de las que cuelga y protectores de calor |
 | `src/brakes3d.js` | Frenos completos: pedal, servofreno, bomba tándem, depósito, cañerías, válvula DSP, discos, tambores y freno de mano |
 | `src/pedals3d.js` | Soporte de los pedales y de la columna de dirección, con los brazos de los pedales de freno y embrague |
 | `src/brakesim.js` | Cálculo simple del frenado: del pie a la presión, la desaceleración y el recorrido del pedal |
-| `src/heater3d.js` | Calefacción: caja, ventilador, radiador, compuertas, llave de agua, toma de aire, ductos, salidas y mandos, con el aire y el agua animados |
+| `src/heater3d.js` | Calefacción: mandos del tablero con sus tres piolas, llave de agua y mangueras, y el movimiento de las compuertas, con el aire y el agua animados |
+| `src/heatbox3d.js` | Caja de la calefacción: ventilador, resistencia, radiador, compuertas y la palanca con ranuras que las mueve |
+| `src/heatduct3d.js` | Ductos de la caja a las rejillas y al parabrisas, y toma de aire |
 | `src/heatersim.js` | Cálculo simple de la calefacción: temperatura de cada salida según los mandos |
 | `src/fuel3d.js` | Alimentación: estanque, filtro, bomba, líneas, cánister, carburador por dentro, pedal del acelerador y ahogador, con la bencina y el aire animados |
 | `src/fuelsim.js` | Cálculo simple de la alimentación: mezcla, vacío, rpm y consumo según el pedal y el ahogador |
 | `src/drive3d.js` | Tren motriz: embrague, caja de 5 marchas con sus engranajes, sincronizadores y horquillas, cables de cambio, cardán, diferencial y palieres |
 | `src/axle3d.js` | Puente trasero: carcasa, portador, piñón y corona, satélites, palieres y sus rodamientos |
-| `src/shift3d.js` | Palanca de cambios con su base, mecanismo y fuelle, tapa entre los asientos y consola |
+| `src/shift3d.js` | Palanca de cambios con su base, mecanismo y fuelle |
 | `src/drivesim.js` | Dientes y relaciones de la caja y el diferencial, y un cálculo simple de motor, embrague y furgón para pasar los cambios |
 | `src/cool3d.js` | Refrigeración: radiador, bomba, ventilador, termostato, mangueras y depósito, con el agua y el aire animados |
 | `src/coolsim.js` | Temperatura del agua, termostato, presión y depósito; es el estado del motor que comparten todas las vistas |

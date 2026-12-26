@@ -477,11 +477,11 @@ export function buildBody(ctx) {
     faceSheet(Object.assign(toShape(lr(-0.003, 0.02)), { holes: [lr(0.007, 0.012)] }), s, 0.0088, 'brushed', 'lamp', { base: 0.0035 });
     // por dentro: la parte de atrás del foco asoma en el rincón bajo el tablero, con su cable (foto del lado copiloto)
     const hx = fx(yc) - 0.006, hy = yc + 0.01, zs = s * zc;
-    B(rbox(0.062, 0.104, 0.165, 0.03), 'trim', 'int', { part: 'luces', p: [hx - 0.031, hy, zs] });
-    B(rbox(0.006, 0.05, 0.075, 0.012), 'dark', 'int', { part: 'luces', p: [hx - 0.062, hy - 0.01, zs + s * 0.02] });
+    B(rbox(0.046, 0.104, 0.165, 0.022), 'trim', 'int', { part: 'luces', p: [hx - 0.023, hy, zs] });
+    B(rbox(0.006, 0.05, 0.075, 0.012), 'dark', 'int', { part: 'luces', p: [hx - 0.046, hy - 0.01, zs + s * 0.02] });
     B(rbox(0.02, 0.01, 0.15, 0.004), 'trim', 'int', { part: 'luces', p: [hx - 0.01, hy - 0.056, zs] });
     for (const dz of [-0.06, 0.06]) B(cylY(0.005, 0.008, 8), 'chrome', 'int', { part: 'luces', p: [hx - 0.012, hy - 0.05, zs + dz] });
-    B(tube([[hx - 0.035, hy + 0.05, zs - s * 0.07], [hx - 0.048, hy + 0.068, zs - s * 0.01], [hx - 0.046, hy + 0.045, zs + s * 0.05], [hx - 0.02, hy - 0.02, zs + s * 0.085]], 0.0022), 'white', 'int', { part: 'luces' });
+    B(tube([[hx - 0.035, hy + 0.05, zs - s * 0.07], [hx - 0.040, hy + 0.066, zs - s * 0.01], [hx - 0.038, hy + 0.048, zs + s * 0.05], [hx - 0.02, hy - 0.02, zs + s * 0.085]], 0.0022), 'white', 'int', { part: 'luces' });
   }
   // emblema: placa lisa (sin el logo de la marca) a la altura de los focos, como en la foto de frente
   faceSheet(toShape(rrect(-0.034, 0.821, 0.034, 0.879, 0.014)), 1, 0.0035, 'brushed', 'trim', { base: 0, part: 'carroceria' });

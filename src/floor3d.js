@@ -10,7 +10,7 @@ const T = 0.0022, FT = PISO, RH = 0.0060;                        // espesor dibu
 export const EDGE = 0.6455;                                         // orilla del piso frente a las correderas (|z|)
 export const LOAD_Y = FT + RH;                                     // la carga se apoya sobre los nervios
 export const STEP = { x: -0.530, foot: -0.627, open: [-0.197, 0.155], lid: [-0.223, 0.181] };        // borde de arriba, pie, abertura al motor y tapa (|z| desde el centro)
-const KINK = [-0.540, 0.752];
+const KINK = [-0.540, DECK - 0.038];
 export const stepX = y => (y > KINK[1] ? STEP.x + (KINK[0] - STEP.x) * (DECK - y) / (DECK - KINK[1]) : KINK[0] + (STEP.foot - KINK[0]) * (KINK[1] - y) / (KINK[1] - FT));   // cara del escalón a la altura y
 export const STEP_N = (() => { const a = [STEP.foot - KINK[0], FT - KINK[1]], L = Math.hypot(...a); return [a[1] / L, -a[0] / L]; })();                                     // hacia dónde mira: atrás y arriba
 
@@ -41,7 +41,7 @@ export function buildFloor(ctx, I) {
   for (const [z0, z1, zs] of [[-Z, STEP.open[0] - 0.045, STEP.open[0]], [STEP.open[1] + 0.045, Z, STEP.open[1]]]) {
     const inner = Math.abs(z0) < Math.abs(z1) ? z0 : z1, outer = z0 + z1 - inner, s = Math.sign(outer);
     F(flank(fold(SP, T), z0, z1)); F(smooth(flank(fold(seat, T), Math.min(inner, zs), Math.max(inner, zs)), 0.5)); F(flank(web, inner - T / 2, inner + T / 2));
-    F(flank([...SP.filter(p => p[0] < -0.525 && p[0] > STEP.foot - 0.030), [STEP.foot - 0.032, FT + 0.018], [STEP.foot - 0.014, FT + 0.030], [-0.563, 0.752], [-0.554, DECK]], outer - s * T, outer));                                                       // orilla doblada contra el costado
+    F(flank([...SP.filter(p => p[0] < -0.525 && p[0] > STEP.foot - 0.030), [STEP.foot - 0.032, FT + 0.018], [STEP.foot - 0.014, FT + 0.030], [-0.563, KINK[1]], [-0.554, DECK]], outer - s * T, outer));                                                       // orilla doblada contra el costado
   }
   const RX = [STEP.foot - 0.010, -0.794];
   for (const z of [-0.530, -0.435, 0.365, 0.480]) F(emboss(box(RX[0], RX[1], z - 0.021, z + 0.021, 0.0205), FT + T, 0.0055, 0.0075));
@@ -57,7 +57,7 @@ export function buildFloor(ctx, I) {
     const n = Math.min(...bead.map(r => r.length)), fit = r => { const h = r.length / 2, m = n / 2, half = a => Array.from({ length: m }, (_, k) => { const q = k / (m - 1) * (a.length - 1), i = Math.min(a.length - 2, Math.floor(q)), t = q - i; return a[i].map((v, j) => v + (a[i + 1][j] - v) * t); }); return [...half(r.slice(0, h)), ...half(r.slice(h))]; };
     const B = bead.map(fit), g = loft(B, false), M = B[2].slice(0, n / 2), top = loft([M, M.map(p => [p[0], p[1], 2 * zc - p[2]])], false, true); for (const q of [g, top]) F(smooth(q, 0.6), 'floorp', O, { double: true }); }
   const bolt = (p, n) => { for (const [r, h, seg, d, k] of [[0.0088, 0.0014, 20, 0.0007, 'steel'], [0.0068, 0.0052, 6, 0.0040, 'chrome']]) turn(F(cylY(r, h, seg), k, [p[0] + n[0] * d, p[1] + n[1] * d, p[2]]), [...n, 0]); };
-  for (const z of [L0 + 0.022, L1 - 0.022]) { bolt([stepX(0.735) - 0.0037, 0.735, z], STEP_N); bolt([-0.742, FT + 2 * T, z], [0, 1]); }
+  for (const z of [L0 + 0.022, L1 - 0.022]) { bolt([stepX(DECK - 0.055) - 0.0037, DECK - 0.055, z], STEP_N); bolt([-0.742, FT + 2 * T, z], [0, 1]); }
   for (const z of [zc - 0.055, zc + 0.055]) bolt([-0.750, FT + 2 * T, z], [0, 1]);
 
   // ════════ PISO: una sola chapa con nervios, recortada para las ruedas ════════

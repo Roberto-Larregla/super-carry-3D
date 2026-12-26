@@ -11,12 +11,13 @@ import { railAt, loft, smooth, plate, across, outward } from './frame3d.js';
 import { fillet } from './shift3d.js';
 import { TANK, PISO } from './geom.js';
 import { fuelSolve } from './fuelsim.js';
+import { CHOKE } from './dash3d.js';
 
 const COL = { fuel: [226, 150, 40], air: [150, 196, 226], mix: [236, 214, 150], vap: [170, 190, 150], ret: [200, 128, 60] };
 
 // puntos de paso de las mangueras del cánister (furgón), tendidas sin tocar otras piezas: e, la que llega; p1 y p2, las de purga; air, la de abajo
-const FUELR = { e: [[-0.2646, 0.7492, 0.3629], [-0.2393, 0.7523, 0.3463]], p1: [[-0.1783, 0.7584, 0.3082], [-0.2084, 0.7745, 0.2488], [-0.2710, 0.7755, 0.1967], [-0.3329, 0.7539, 0.1517], [-0.3691, 0.7028, 0.1055], [-0.3849, 0.6645, 0.0525], [-0.3793, 0.6445, 0.0129]],
-  p2: [[-0.1509, 0.7575, 0.3278], [-0.1596, 0.7667, 0.2768], [-0.2008, 0.7745, 0.2150], [-0.2517, 0.7763, 0.1440], [-0.2799, 0.7690, 0.0706], [-0.2839, 0.7489, 0.0006], [-0.2796, 0.7036, -0.0402], [-0.2820, 0.6450, -0.0430], [-0.2850, 0.6120, -0.0450]], air: [[-0.1722, 0.5142, 0.3654], [-0.1697, 0.4588, 0.3620]] };
+const FUELR = { e: [[-0.2646, 0.6942, 0.3629], [-0.2393, 0.6973, 0.3463]], p1: [[-0.2146, 0.6803, 0.3086], [-0.2397, 0.6742, 0.2654], [-0.2666, 0.6735, 0.2228], [-0.2954, 0.6760, 0.1816], [-0.3242, 0.6713, 0.1406], [-0.3303, 0.6494, 0.0967]],
+  p2: [[-0.1793, 0.6755, 0.3024], [-0.2000, 0.6513, 0.2572], [-0.2257, 0.6350, 0.2110], [-0.2493, 0.6290, 0.1614], [-0.2670, 0.6285, 0.1090], [-0.2783, 0.6353, 0.0553], [-0.2782, 0.6504, 0.0022], [-0.2850, 0.6300, -0.0450], [-0.2850, 0.6120, -0.0450]], air: [[-0.1722, 0.4720, 0.3654], [-0.1697, 0.4500, 0.3620]] };
 
 export function buildFuel(ctx, { E, eng, CAN }) {
   const { V, rbox, cylX, cylY, cylZ, tube, helix, add, group } = ctx;
@@ -61,7 +62,7 @@ export function buildFuel(ctx, { E, eng, CAN }) {
     for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(FUELP.map(p => new THREE.Vector2(p[0], p[1])), [])) I.push(a, b, c, o + a, o + c, o + b);
     fGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * FRG.length * 3), 3)); fGeo.setIndex(I); }
   let fuelH = -1; const setFuel = h => { if (Math.abs(h - fuelH) < 0.0004) return; fuelH = h; const a = fGeo.attributes.position.array; let o = 0; for (const t of FRG) { const y = TBOT + 0.0085 + h * t; for (const [x, z] of FUELP) { a[o++] = x; a[o++] = y; a[o++] = belly(y, z); } } fGeo.attributes.position.needsUpdate = true; fGeo.computeVertexNormals(); fGeo.computeBoundingSphere(); fGeo.computeBoundingBox(); };
-  setFuel(0.07); const fuelLvl = dyn(A('estanque', fGeo, 'fluid', { ex: null, op: 0.82, double: true }));
+  setFuel(0.07); const fuelLvl = dyn(A('estanque', fGeo, 'fluid', { op: 0.82, double: true }));
   // colgadores: a la derecha, una escuadra sube de la pestaña a cada asiento del larguero; a la izquierda, dos pletinas bajan de los travesaños
   { const M8 = (x, y, z, up = 1) => { A('estanque', cylY(0.0105, 0.0016, 20), 'bar', { p: [x, y + up * 0.0008, z] }); A('estanque', cylY(0.0074, 0.0056, 6), 'chrome', { p: [x, y + up * 0.0044, z] }); }, T = 0.0028;
     for (const x of [-1.0975, -1.4725]) { const yt = railAt(x).yb + 0.0100, w = 0.022, S = (geo, p) => A('estanque', geo, 'dark', { p });
@@ -126,12 +127,12 @@ export function buildFuel(ctx, { E, eng, CAN }) {
   const RETb = [[RV.x - 0.0020, RV.y - 0.0110, RV.z + 0.0150], [-0.5120, 0.3790, 0.3790], [-0.5400, 0.3680, 0.3920], WL(-0.5700, 0.0230), WL(-0.6000, 0.0225)], RETc = [WL(-0.5900, 0.0228), ...[-0.62, -0.70, -0.78, -0.85].map(x => WL(x, 0.0215)), WL(-0.9150, 0.0190)], RETd = [WL(-0.9050, 0.0192), [-0.9180, 0.3740, 0.4010], [-0.9250, 0.3710, 0.3890], [-0.9310, 0.3620, 0.3660], [-0.9360, 0.3590, 0.3450], [-0.9390, 0.3620, 0.3190], [-0.9430, 0.3740, 0.3060], [-0.9520, 0.3780, 0.3050], [-0.9640, 0.3780, 0.3050]];
   const SEP = V(-1.2250, 0.5140, 0.3700), V2 = V(-1.1640, 0.5240, 0.3080);
   const VAPa = [[-1.2150, TTOP + 0.0040, 0.3000], [-1.2150, TTOP + 0.0130, 0.3003], [-1.2165, 0.4755, 0.3070], [-1.2200, 0.4775, 0.3220], [-1.2235, 0.4780, 0.3400], [-1.2250, 0.4800, 0.3490], [SEP.x, SEP.y - 0.0260, SEP.z - 0.0170]], VAPb = [[SEP.x, SEP.y + 0.0200, SEP.z - 0.0160], [-1.2220, 0.5350, 0.3390], [-1.2130, 0.5320, 0.3210], [-1.2010, 0.5260, 0.3120], [V2.x - 0.0200, V2.y, V2.z]];
-  const VAPc = [[V2.x + 0.0200, V2.y, V2.z], [-1.0900, 0.5300, 0.3040], [-1.0200, 0.5280, 0.3000], [-0.9900, 0.5140, 0.2990], [-0.9840, 0.4860, 0.3060], [-0.9840, 0.4550, 0.3330], [-0.9840, 0.4350, 0.3680], [-0.9830, 0.4160, 0.3920], [-0.9780, 0.4000, 0.4020], [-0.9550, 0.3890, 0.4040], WL(-0.9300, 0.0245), WL(-0.8900, 0.0310)], VAPd = [WL(-0.9000, 0.0308), ...[-0.86, -0.82, -0.70, -0.60].map(x => WL(x, 0.0310)), [-0.568, 0.3730, 0.3910], [-0.535, 0.3850, 0.3810], [-0.500, 0.4100, 0.3770], [-0.455, 0.430, 0.3715], [-0.400, 0.4500, 0.3760], [-0.352, 0.4590, 0.390], [-0.3100, 0.4720, 0.4000], [-0.2860, 0.5050, 0.4120], [-0.2800, 0.5600, 0.4180], [-0.2790, 0.6400, 0.4150], [-0.2780, 0.6950, 0.4060], [-0.2700, 0.7230, 0.3930]];
+  const VAPc = [[V2.x + 0.0200, V2.y, V2.z], [-1.0900, 0.5300, 0.3040], [-1.0200, 0.5280, 0.3000], [-0.9900, 0.5140, 0.2990], [-0.9840, 0.4860, 0.3060], [-0.9840, 0.4550, 0.3330], [-0.9840, 0.4350, 0.3680], [-0.9830, 0.4160, 0.3920], [-0.9780, 0.4000, 0.4020], [-0.9550, 0.3890, 0.4040], WL(-0.9300, 0.0245), WL(-0.8900, 0.0310)], VAPd = [WL(-0.9000, 0.0308), ...[-0.86, -0.82, -0.70, -0.60].map(x => WL(x, 0.0310)), [-0.568, 0.3730, 0.3910], [-0.535, 0.3850, 0.3810], [-0.500, 0.4100, 0.3770], [-0.455, 0.430, 0.3715], [-0.400, 0.4500, 0.3760], [-0.352, 0.4590, 0.390], [-0.3100, 0.4720, 0.4000], [-0.2860, 0.5050, 0.4120], [-0.2800, 0.5450, 0.4180], [-0.2790, 0.5950, 0.4150], [-0.2780, 0.6400, 0.4060], [-0.2700, 0.6680, 0.3930]];
   const purge = CW(0.012, 0.038, 0.030);
   // boquillas de la válvula del cánister, [punta, hacia dónde mira en planta], y las mangueras que salen de ellas: de 145 mm al tubo que viene del
   // estanque; de 550 al carburador y de 580 al múltiple (lámina 28)
   const CNIP = { in: [[CAN.x - 0.0060, CAN.y + 0.0900, CAN.z - 0.0360], [-0.80, -0.60]], p1: [[CAN.x + 0.0110, CAN.y + 0.0950, CAN.z - 0.0450], [-0.25, -0.97]], p2: [[CAN.x + 0.0250, CAN.y + 0.1010, CAN.z - 0.0450], [0.25, -0.97]] }, off = ([p, d], k) => [p[0] + d[0] * k, p[1], p[2] + d[1] * k];
-  const VAPe = [[-0.2770, 0.7050, 0.4030], [-0.2700, 0.7230, 0.3930], ...FUELR.e, off(CNIP.in, 0.004), off(CNIP.in, -0.010)];
+  const VAPe = [[-0.2770, 0.6500, 0.4030], [-0.2700, 0.6680, 0.3930], ...FUELR.e, off(CNIP.in, 0.004), off(CNIP.in, -0.010)];
   const VAP2 = [off(CNIP.p1, -0.010), off(CNIP.p1, 0.004), ...FUELR.p1, purge], VAP3 = [off(CNIP.p2, -0.010), off(CNIP.p2, 0.004), ...FUELR.p2];
   const AIRH = [[CAN.x + 0.0320, CAN.y - 0.0780, CAN.z - 0.0350], [CAN.x + 0.0320, CAN.y - 0.0920, CAN.z - 0.0350], ...FUELR.air];
   const LI = (P, r, kind, press) => A('lineas_comb', tube(P, r, false, Math.max(20, P.length * 14)), kind, press ? { press } : {});
@@ -196,17 +197,17 @@ export function buildFuel(ctx, { E, eng, CAN }) {
   for (const x of [0.1395, 0.1300]) A('pedal_acel', cylX(0.0105, 0.0042, 18), 'rubber', { p: [x, 0.4905, ZT] });                 // pasamuros en el frente de la caja
   const tLever = CW(-0.036, 0.002, 0.018);                    // eje de la mariposa, por atrás del carburador
   // la piola del acelerador cruza el frente de la caja de los asientos (lámina 19) y, como la del ahogador, pasa bajo el radiador, por el lado del copiloto, y sube al carburador por detrás del filtro (recorrido supuesto)
-  const ACAB = [[0.172, 0.4918, ZT], [0.134, 0.4905, ZT], [0.108, 0.482, -0.032], [0.0903, 0.4493, 0.0005], [0.0773, 0.409, 0.0402], [0.0594, 0.3699, 0.0738], [0.023, 0.3439, 0.0975], [-0.0219, 0.3444, 0.1138], [-0.0657, 0.3664, 0.1343], [-0.1051, 0.3965, 0.1567], [-0.1472, 0.4257, 0.174], [-0.1931, 0.4523, 0.183], [-0.2409, 0.4725, 0.1802], [-0.2902, 0.4827, 0.1627], [-0.3414, 0.487, 0.1434], [-0.3958, 0.4963, 0.1363], [-0.440, 0.521, 0.131], [-0.439, 0.589, 0.096], [tLever.x - 0.030, tLever.y + 0.034, tLever.z + 0.034], [tLever.x - 0.012, tLever.y + 0.028, tLever.z + 0.016]];
+  const ACAB = [[0.172, 0.4918, ZT], [0.134, 0.4905, ZT], [0.1080, 0.4820, -0.0320], [0.0885, 0.4452, 0.0026], [0.0770, 0.4083, 0.0407], [0.0593, 0.3687, 0.0731], [0.0204, 0.3431, 0.0988], [-0.0276, 0.3376, 0.1229], [-0.0772, 0.3469, 0.1421], [-0.1249, 0.3693, 0.1513], [-0.1603, 0.4067, 0.1683], [-0.1962, 0.4435, 0.1852], [-0.2409, 0.4726, 0.1805], [-0.2909, 0.4804, 0.1617], [-0.3414, 0.4870, 0.1434], [-0.3958, 0.4963, 0.1363], [-0.440, 0.521, 0.131], [-0.439, 0.589, 0.096], [tLever.x - 0.030, tLever.y + 0.034, tLever.z + 0.034], [tLever.x - 0.012, tLever.y + 0.028, tLever.z + 0.016]];
   A('pedal_acel', tube(ACAB, 0.004, false, 170), 'rubber');
   const awire = dyn(A('pedal_acel', cylY(0.0012, 1, 6), 'machined', { ex: null }));
   // ahogador: perilla en la parte de abajo del tablero, a la izquierda de la columna (foto; hoja 18-29 del manual), y piola hasta la palanca del carburador
-  const KN = V(0.2795, 0.9050, -0.4300);
-  A('ahogador', cylX(0.012, 0.012, 16), 'dash', { p: [KN.x + 0.006, KN.y, KN.z] });
-  const knob = group('ahogador', root, KN.toArray(), EXV.ahogador);
-  A('ahogador', cylX(0.015, 0.014, 20), 'dark', { parent: knob, p: [-0.008, 0, 0], ex: null });
-  A('ahogador', cylX(0.003, 0.05, 8), 'machined', { parent: knob, p: [0.02, 0, 0], ex: null });
+  const KD = V(...CHOKE.d).normalize(), KN = V(...CHOKE.p).addScaledVector(KD, 0.0280), KB = d => V(...CHOKE.p).addScaledVector(KD, d);          // mira hacia el que maneja
+  const knob = group('ahogador', root, KN.toArray(), EXV.ahogador); knob.quaternion.setFromUnitVectors(V(-1, 0, 0), KD); const knobM = new THREE.Group(); knob.add(knobM);          // knobM: lo que sale al tirarla
+  A('ahogador', cylX(0.0145, 0.0130, 28), 'dark', { parent: knobM, p: [-0.0060, 0, 0], ex: null }); A('ahogador', cylX(0.0118, 0.0014, 28), 'plastic', { parent: knobM, p: [-0.0131, 0, 0], ex: null });
+  A('ahogador', cylX(0.0085, 0.0160, 22), 'dark', { parent: knobM, p: [0.0070, 0, 0], ex: null }); A('ahogador', cylX(0.0030, 0.0400, 12), 'machined', { parent: knobM, p: [0.0240, 0, 0], ex: null });
+  { const m = A('ahogador', cylX(0.0092, 0.0100, 24), 'chrome', { p: KB(0.0050).toArray() }); m.quaternion.setFromUnitVectors(V(-1, 0, 0), KD); }
   const cLever = CW(-0.036, 0.004, 0.066);
-  const CCAB = [[KN.x + 0.030, KN.y, KN.z], [0.3420, 0.8960, -0.4330], [0.3620, 0.8650, -0.4420], [0.3800, 0.8100, -0.4600], [0.4270, 0.7480, -0.4780], [0.4900, 0.7050, -0.5150], [0.5600, 0.6500, -0.5270], [0.5900, 0.5800, -0.5260], [0.5920, 0.5000, -0.5250], [0.5920, 0.4300, -0.5240], [0.5970, 0.3900, -0.5000], [0.6050, 0.3720, -0.4400], [0.6080, 0.3660, -0.3500], [0.607, 0.364, -0.247], [0.602, 0.358, -0.130], [0.575, 0.350, 0.001], [0.512, 0.345, 0.109], [0.418, 0.346, 0.166], [0.290, 0.351, 0.186], [0.155, 0.356, 0.198], [0.036, 0.355, 0.208], [-0.060, 0.355, 0.229], [-0.146, 0.370, 0.258], [-0.234, 0.397, 0.283], [-0.322, 0.429, 0.294], [-0.393, 0.460, 0.279], [-0.431, 0.498, 0.235], [-0.441, 0.549, 0.183], [-0.433, 0.601, 0.143], [cLever.x - 0.030, cLever.y + 0.032, cLever.z + 0.030], [cLever.x - 0.012, cLever.y + 0.026, cLever.z + 0.018]];
+  const CCAB = [KB(-0.0080).toArray(), KB(-0.0220).toArray(), [0.3560, 0.9330, -0.4230], [0.3660, 0.8960, -0.4380], [0.3800, 0.8400, -0.4560], [0.4000, 0.7850, -0.4680], [0.4300, 0.7400, -0.4800], [0.4900, 0.6950, -0.5150], [0.5600, 0.6500, -0.5270], [0.5900, 0.5800, -0.5260], [0.5920, 0.5000, -0.5250], [0.5920, 0.4300, -0.5240], [0.5970, 0.3900, -0.5000], [0.6050, 0.3720, -0.4400], [0.6080, 0.3660, -0.3500], [0.607, 0.364, -0.247], [0.602, 0.358, -0.130], [0.575, 0.350, 0.001], [0.512, 0.345, 0.109], [0.418, 0.346, 0.166], [0.290, 0.351, 0.186], [0.155, 0.356, 0.198], [0.036, 0.355, 0.208], [-0.060, 0.355, 0.229], [-0.146, 0.370, 0.258], [-0.234, 0.397, 0.283], [-0.322, 0.429, 0.294], [-0.393, 0.460, 0.279], [-0.431, 0.498, 0.235], [-0.441, 0.549, 0.183], [-0.433, 0.601, 0.143], [cLever.x - 0.030, cLever.y + 0.032, cLever.z + 0.030], [cLever.x - 0.012, cLever.y + 0.026, cLever.z + 0.018]];
   A('ahogador', tube(CCAB, 0.0035, false, 200), 'rubber');
   const cwire = dyn(A('ahogador', cylY(0.001, 1, 6), 'machined', { ex: null }));
 
@@ -329,7 +330,7 @@ export function buildFuel(ctx, { E, eng, CAN }) {
     thr.rotation.x = ta; thrLever.rotation.x = -0.25 + 1.0 * r.throttle;   // la palanca gira hacia el final de la funda: la piola la tira
     const ca = -(Math.PI / 2 - 1.38 * st.choke);               // ahogador: abierto (paralelo) → cerrado al tirar la perilla
     chk.rotation.x = ca; chkLever.rotation.x = ca + Math.PI / 2 - 0.5;
-    knob.position.x = KN.x - 0.03 * st.choke;
+    knobM.position.x = -0.030 * st.choke;
     // piolas: alma a la vista entre el final de la funda y cada palanca
     thrLever.updateMatrixWorld(true); chkLever.updateMatrixWorld(true);
     tmpA.set(-0.003, 0.024, 0).applyMatrix4(thrLever.matrixWorld); wire(awire, P3(ACAB[ACAB.length - 1]), tmpA);
