@@ -1,4 +1,5 @@
 // Visor 3D: un solo modelo. El motor F10A completo va dentro del furgón; la vista "Motor" lo enfoca en su lugar.
+import { ES92 } from './modelo.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -36,7 +37,7 @@ const KINDS = {
   lead:   { c: '#2a2020', m: 0.0, r: 0.6 },
   sensor: { c: '#c02f9a', m: 0.0, r: 0.5, e: '#c02f9a', ei: 0.55 },
   // carrocería e interior
-  paint:  { c: '#dfe2de', m: 0.02, r: 0.42, cc: 0.7, ccr: 0.12 },
+  paint:  { c: ES92 ? '#2457a6' : '#dfe2de', m: 0.02, r: 0.42, cc: 0.7, ccr: 0.12 },
   trim:   { c: '#1b1e20', m: 0.05, r: 0.62 },
   glass:  { c: '#6f8e99', m: 0.35, r: 0.04 },
   tint:   { c: '#1a2125', m: 0.4, r: 0.06 },

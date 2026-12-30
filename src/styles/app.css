@@ -492,3 +492,7 @@ dialog.about::backdrop { background: rgba(20,26,40,0.55); }
   .crumb button, .crumb b { font-size: 13.5px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+.modsel { display: flex; gap: 6px; margin: 8px 0; }
+.modsel a { padding: 4px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; text-decoration: none; color: inherit; opacity: .65; }
+.modsel a[aria-current] { opacity: 1; font-weight: 700; }

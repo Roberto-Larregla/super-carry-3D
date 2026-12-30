@@ -1,4 +1,5 @@
 import { PARTS, SYSTEMS, SYS, SRC, SPECS, MAINT, DIAG, SENSORS, STATUS, homeOf } from './data.js';
+import { ES92, ANIO } from './modelo.js';
 import { createViewer } from './viewer3d.js';
 import { h } from './svgkit.js';
 import { PHASES, cyclePhi, phaseOf } from './geom.js';
@@ -58,11 +59,11 @@ const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const TABS = [
   { id: 'motor', sys: 'motor', h: 'Cómo funciona: 4 tiempos y distribución', p: 'Cada cilindro aspira, comprime, explota y expulsa en dos vueltas de cigüeñal. La correa dentada sincroniza el árbol de levas con los pistones.', mount: motor, eng3d: true },
   { id: 'combustible', sys: 'combustible', h: 'Cómo funciona: bencina y carburador', p: 'La bomba eléctrica, en el larguero derecho, llena la cuba; el venturi y los chicleres dosifican la bencina según cuánto se abra la mariposa.', mount: combustible },
-  { id: 'encendido', sys: 'electrico', h: 'Cómo funciona: encendido, carga y partida', p: 'El módulo corta la corriente de la bobina en el instante justo y el rotor reparte la chispa. El alternador mantiene la batería cargada; para partir, la batería mueve el motor de partida.', mount: encendido, link: () => elecLink() },
+  { id: 'encendido', sys: 'electrico', h: 'Cómo funciona: encendido, carga y partida', p: (ES92 ? 'Los platinos cortan' : 'El módulo corta') + ' la corriente de la bobina en el instante justo y el rotor reparte la chispa. El alternador mantiene la batería cargada; para partir, la batería mueve el motor de partida.', mount: encendido, link: () => elecLink() },
   { id: 'refrigeracion', sys: 'refrigeracion', h: 'Cómo funciona: refrigeración', p: 'La bomba hace circular el refrigerante; el termostato decide cuándo pasa por el radiador, y la calefacción toma agua caliente del múltiple de admisión.', mount: refrigeracion },
   { id: 'calefaccion', sys: 'calefaccion', h: 'Cómo funciona: de la palanca a las compuertas', p: 'El ventilador empuja el aire por una caja con un radiador de agua caliente adentro. Las tres palancas del tablero son mecánicas: cada una tira de una piola que mueve las compuertas del aire, la de la entrada o la llave del agua.', mount: calefaccion, link: () => heatLink() },
   { id: 'lubricacion', sys: 'lubricacion', h: 'Cómo funciona: lubricación a presión', p: 'La bomba de rotores lleva el aceite filtrado a bancadas, bielas, árbol de levas y balancines.', mount: lubricacion },
-  { id: 'escape', sys: 'escape', h: 'Cómo funciona: escape y catalizador', p: 'Los gases salen en pulsos 1-3-4-2, se tratan en el catalizador y se silencian antes de la cola. Los que se escapan al cárter vuelven al motor por la válvula PCV.', mount: escape },
+  { id: 'escape', sys: 'escape', h: ES92 ? 'Cómo funciona: escape' : 'Cómo funciona: escape y catalizador', p: ES92 ? 'Los gases salen en pulsos 1-3-4-2, pasan por los dos silenciadores y salen por la cola.' : 'Los gases salen en pulsos 1-3-4-2, se tratan en el catalizador y se silencian antes de la cola. Los que se escapan al cárter vuelven al motor por la válvula PCV.', mount: escape },
   { id: 'transmision', sys: 'transmision', h: 'Cómo funciona: embrague, caja y diferencial', p: 'La fuerza pasa del volante motor al disco de embrague, la caja la multiplica y el diferencial la reparte entre las ruedas traseras.', mount: transmision },
   { id: 'frenos', sys: 'frenos', h: 'Cómo funciona: frenos de doble circuito', p: 'El servofreno multiplica la fuerza del pie y la bomba tándem la convierte en presión: la cámara primaria alimenta los discos delanteros y la secundaria los tambores traseros.', mount: frenos },
   { id: 'chasis', sys: 'chasis', h: 'Cómo funciona: dirección y suspensión', p: 'El bastidor sostiene todo: adelante lleva los puntales y la cuna del motor, y atrás, los paquetes de resortes. El volante gira un piñón que corre una cremallera al lado del conductor; una varilla y la palanca central mueven las dos barras que giran las ruedas. Adelante, McPherson; atrás, el puente sobre paquetes de resortes.', mount: chasis, link: () => susLink() },
@@ -70,8 +71,8 @@ const TABS = [
 const tabOfSys = sys => TABS.find(t => t.sys === sys) || null;
 const BLURB = {
   motor: 'F10A de 970 cm³ y 4 cilindros, inclinado bajo los asientos', combustible: 'Estanque, bomba, carburador por dentro, acelerador y ahogador', electrico: 'Batería, carga, partida, encendido, luces, fusibles y radio',
-  refrigeracion: 'Radiador, bomba de agua, ventilador y termostato', lubricacion: 'Bomba, filtro, cárter y bulbo de aceite', escape: 'Múltiple, catalizador, silenciador, gomas y protectores de calor',
-  transmision: 'Embrague, caja de 5 por dentro, palanca, cardán y diferencial', chasis: 'Bastidor con la cuna del motor, McPherson adelante, resortes atrás, dirección y neumáticos', frenos: 'Discos adelante, tambores atrás y doble circuito',
+  refrigeracion: 'Radiador, bomba de agua, ventilador y termostato', lubricacion: 'Bomba, filtro, cárter y bulbo de aceite', escape: ES92 ? 'Múltiple, silenciadores, gomas y protectores de calor' : 'Múltiple, catalizador, silenciador, gomas y protectores de calor',
+  transmision: ES92 ? 'Embrague, caja de 4 por dentro, palanca, cardán y diferencial' : 'Embrague, caja de 5 por dentro, palanca, cardán y diferencial', chasis: 'Bastidor con la cuna del motor, McPherson adelante, resortes atrás, dirección y neumáticos', frenos: 'Discos adelante, tambores atrás y doble circuito',
   carroceria: 'Furgón ciego, puertas por dentro, asientos, cinturones, interior y parrilla', calefaccion: 'Caja con sus compuertas, piolas, ventilador, salidas y mandos', sensores: 'Los 9 sensores e interruptores, con su cableado',
 };
 // Cada sistema abre su vista del modelo: los que ya están detallados tienen una propia; el resto se marca sobre el furgón completo.
@@ -218,13 +219,14 @@ function openPart(id) {
 const SEC = { motor: '3', lubricacion: '3', combustible: '4', escape: '3, 5', refrigeracion: '6', calefaccion: '7', electrico: '8–10, 20', transmision: '11–15', chasis: '16–17', frenos: '18', carroceria: '19' };
 const secTab = sys => (SEC[sys] ? `<span class="sec" title="Sección ${SEC[sys]} del manual de servicio"><span class="sr-only">Sección del manual </span>${SEC[sys]}</span>` : '');
 const vhead = (title, sub, withBack, sys) => `<div class="vhead">${withBack ? `<button type="button" class="back" data-back aria-label="Volver">${IC.back}</button>` : ''}<h2${title.length > 26 ? ' class="long"' : ''}>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</h2>${IC.chev}${sys ? secTab(sys) : ''}</div>`;
-const SPECSTRIP = [['Motor', 'F10A, 970 cm³'], ['Potencia', '41 CV (30 kW)'], ['Caja', '5 vel. + R'], ['Diferencial', '5,125 : 1'], ['Entre ejes', '1.840 mm'], ['Estanque', '37 L']];
+const SPECSTRIP = [['Motor', 'F10A, 970 cm³'], ['Potencia', ES92 ? '44 CV (32 kW)' : '41 CV (30 kW)'], ['Caja', ES92 ? '4 vel. + R' : '5 vel. + R'], ['Diferencial', '5,125 : 1'], ['Entre ejes', '1.840 mm'], ['Estanque', '37 L']];
 
 function renderSistemas() {
   const m = mode(), cur = focusSys || MODESYS[m];
   const avail = GRID.filter(sy => sysAvailable(sy.id));
   views.sistemas.innerHTML = vhead('Sistemas', 'Cada uno se abre en el modelo') + `
-    <div class="idcard"><div class="idtop"><b>Super Carry 1000</b><span>Suzuki SK410, furgón ciego de 1996 con volante a la izquierda</span></div>
+    <div class="idcard"><div class="idtop"><b>Super Carry 1000</b><span>Suzuki SK410, furgón ciego de ${ANIO} con volante a la izquierda</span></div>
+      <div class="modsel" role="group" aria-label="Modelo">${[1996, 1992].map(a => `<a href="${a === 1992 ? '?modelo=1992' : '?'}"${a === ANIO ? ' aria-current="true"' : ''}>${a}${a === 1992 ? ' · no catalítico' : ''}</a>`).join('')}</div>
       <ul class="specstrip">${SPECSTRIP.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('')}</ul></div>
     <div class="sysidx">${avail.map(sy => {
       const own = Object.keys(PARTS).filter(id => PARTS[id].sys === sy.id && inWorld(id)).length;
@@ -263,7 +265,7 @@ function listParts(q) {
 function renderSensores() {
   views.sensores.innerHTML = vhead('Sensores', `${SENSORS.length} sensores e interruptores, marcados en el modelo`) + `
     <p class="lead">Dónde está cada uno, qué detecta y adónde manda su señal. Este furgón no tiene computador de inyección: casi todo avisa directo al tablero.</p>
-    <figure class="fig smapfig"><div id="senmap"></div><figcaption>Cada número abre su ficha. Los sensores 3 y 4 eran del sistema catalítico original: con el carburador actual ya no influyen.</figcaption></figure>
+    <figure class="fig smapfig"><div id="senmap"></div><figcaption>Cada número abre su ficha. ${ES92 ? '' : 'Los sensores 3 y 4 eran del sistema catalítico original: con el carburador actual ya no influyen.'}</figcaption></figure>
     <div class="group"><h4>Lista</h4><div class="rows">${SENSORS.map(id => rowHTML(id)).join('')}</div></div>`;
   try { smap = sensorMap($('#senmap'), { onPick: openPart }); } catch (err) { console.error(err); }
 }
@@ -391,6 +393,7 @@ function renderDatos() {
     </div>
     <div data-dpage="fuentes" hidden>
       <div class="notes">
+        ${ES92 ? '<p><b>Versión 1992:</b> parte del modelo de 1996 y cambia la caja (4 velocidades), el encendido (platinos), el escape (sin catalizador), los faros y el color. La carrocería, el interior y el chasis son los medidos para 1996. Las relaciones de la caja y los números de parte del distribuidor salen de catálogos que no son específicos de Chile, y el frente sale de una foto de referencia: conviene confirmarlo en el furgón. El texto que sigue describe las fuentes del modelo de 1996.</p>' : ''}
         <p><b>Manual de servicio:</b> el del SK410 en su versión de platinos, sin catalizador (traducción al español). Para este furgón valen el motor F10A, el carburador de tiro horizontal, la refrigeración, la transmisión y el chasis. No trae el encendido electrónico, el sensor de oxígeno ni el controlador del catalítico chileno 1993–99: esos datos salen del catálogo OEM.</p>
         <p><b>Qué es exacto:</b> dimensiones principales, relaciones de caja y diferencial, capacidades, reglajes y piezas de la versión chilena tal como figuran en las fuentes. El modelo 3D respeta distancia entre ejes, trochas, ruedas (175/70 R13), discos y tambores, y en el motor los diámetros de muñones, codos, pasadores, vástagos y la altura de leva del manual.</p>
         <p><b>Carrocería:</b> medida en fotos de costado, frente y atrás, con la distancia entre ejes (1.840 mm) y la patente (360 × 130 mm) como escala; el error típico es de 2 a 3 cm. Las diagonales del vano de la corredera y el alto del vano del portalón de la sección 19 del manual calzan con las fotos. El escalón, los nervios del piso y las tapas del motor y de la batería tienen la forma y las proporciones de las láminas del catálogo; el escalón parte donde termina el travesaño de los asientos.</p>
@@ -971,6 +974,13 @@ function syncDrive() {
   b.setAttribute('aria-label', on ? 'Apagar el motor' : 'Encender el motor');
 }
 const tr3 = x => nf(Math.floor(Math.abs(x) * 1000 + 1e-6) / 1000, 3);   // el manual da las relaciones truncadas a 3 decimales
+if (ES92) {
+  $('#tb-gear [data-v="5"]')?.remove();
+  $('.brand .b3').textContent = 'SK410 furgón 1992, motor F10A';
+  const p = [...document.querySelectorAll('p')].find(e => e.textContent.includes('(SK410) de 1996'));
+  if (p) p.innerHTML = p.innerHTML.replace('(SK410) de 1996', '(SK410) de 1992 sin catalizador');
+  document.title = document.title.replace('1996', '1992');
+}
 const GSHORT = { N: 'N', 1: '1.ª', 2: '2.ª', 3: '3.ª', 4: '4.ª', 5: '5.ª', R: 'R' };
 const CLSTATE = { acoplado: 'acoplado', patina: 'patinando', libre: 'desacoplado', neutro: 'acoplado' };
 const wheelsOf = r => { const l = r.noGrip ? r.kmh / 3.6 / DK.rw * 30 / Math.PI : r.rpmWheel * (1 + KTURN * r.turn); return [l, r.noGrip ? 2 * r.rpmWheel - l : r.rpmWheel * (1 - KTURN * r.turn)]; };

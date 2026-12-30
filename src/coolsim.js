@@ -1,3 +1,4 @@
+import { ES92 } from './modelo.js';
 // Refrigeración del SK410 (manual secc. 6 y 20): bomba, block, culata, múltiple, termostato, radiador, tapa y depósito.
 // Del manual: 3,4 L entre motor, radiador y calefacción, más 0,6 L del depósito (4,0 L en total); tapa de 0,9 kg/cm²
 // (90 kPa) con válvula de vacío; termostato de cera A (abre a 82 °C, del todo a 95 °C) o B (88 → 100 °C), alzada de
@@ -33,7 +34,7 @@ export const SCEN = {
   ciudad:    { name: 'Ciudad', rpm: rpmAt(35, 3), gear: 3, load: 0.25, kmh: 35 },
   taco:      { name: 'Taco en verano', rpm: MOTOR.idle, load: 0, kmh: 0, amb: 32, stopgo: true },
   subida:    { name: 'Subida con carga', rpm: rpmAt(28, 2), gear: 2, load: 1, kmh: 28, amb: 25 },
-  carretera: { name: 'Carretera a 80 km/h', rpm: rpmAt(80, 5), gear: 5, load: 0.43, kmh: 80 },
+  carretera: { name: 'Carretera a 80 km/h', rpm: rpmAt(80, ES92 ? 4 : 5), gear: ES92 ? 4 : 5, load: 0.43, kmh: 80 },
 };
 
 export const CFAILS = {

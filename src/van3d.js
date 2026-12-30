@@ -1,5 +1,6 @@
 // Furgón SK410 (Chile): volante a la izquierda (−z), furgón ciego (sin vidrios en los costados de carga; portalón con vidrio).
 // Un solo modelo: el motor F10A completo va montado bajo los asientos.
+import { ES92 } from './modelo.js';
 import * as THREE from 'three';
 import { WB, TF, TR, RW, TILT, ENG, COLUMN, sideRun, SIDE_GROM, boxRun, TRUNK, trunkRun, tailRun } from './geom.js';
 import { buildEngine } from './engine3d.js';
@@ -192,7 +193,7 @@ export function buildVan(ctx) {
   // ════════ ALIMENTACIÓN (detalle en fuel3d.js; vista Alimentación) ════════
   const FU = buildFuel(ctx, { E, eng, CAN });
   // controlador del carburador: caja plana contra la lata de adelante, bajo el tablero, con el fleje perforado que la aprieta (55.24). El lugar es supuesto
-  { const g = ctx.group('controlador', null, [0.6268, 0.785, 0.322], EXV.controlador), C = (geo, kind, p = [0, 0, 0]) => A('controlador', geo, kind, { parent: g, p, ex: null });
+  if (!ES92) { const g = ctx.group('controlador', null, [0.6268, 0.785, 0.322], EXV.controlador), C = (geo, kind, p = [0, 0, 0]) => A('controlador', geo, kind, { parent: g, p, ex: null });
     { const F = y => BD.facePt(y, 0.352, -0.0014), a = F(0.7320).p, b = F(0.8380).p, m = F(0.7850), Y = b.clone().sub(a).normalize(), X = m.n.clone().addScaledVector(Y, -m.n.dot(Y)).normalize(), Z = X.clone().cross(Y);      // sigue la lata, que ahí va algo inclinada
       g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); g.position.copy(a).add(b).multiplyScalar(0.5).addScaledVector(X, -0.0156).addScaledVector(Z, -0.0300); }
     C(rbox(0.0290, 0.0840, 0.1120, 0.0045), 'dark'); C(rbox(0.0270, 0.0800, 0.0030, 0.001), 'plastic', [0, 0, -0.0556]); C(rbox(0.0180, 0.0120, 0.0560, 0.002), 'plastic', [0, -0.0455, 0]);
@@ -252,8 +253,8 @@ export function buildVan(ctx) {
   wire('s_temp', [[-0.2902, 0.6414, -0.0545], [-0.2660, 0.6595, -0.0794], [-0.2434, 0.6662, -0.1106], [-0.2180, 0.6636, -0.1404], [-0.1910, 0.6569, -0.1681], [-0.1653, 0.6451, -0.1953], [-0.1415, 0.6274, -0.2211], [-0.1207, 0.6019, -0.2422], [-0.1057, 0.5684, -0.2557], [-0.1001, 0.5302, -0.2623], [-0.1057, 0.4919, -0.2679], [-0.1200, 0.4600, -0.2850], ...caja(0.0245, 0.0105, -0.115), ...side(-0.5917, 0.0165), ...up(-0.5917), ...reloj]);
   wire('s_aceite', [[-0.2320, 0.3265, -0.1321], [-0.2286, 0.3244, -0.1687], [-0.2205, 0.3270, -0.2046], [-0.2154, 0.3398, -0.2385], [-0.2171, 0.3649, -0.2649], [-0.2241, 0.3983, -0.2782], [-0.2315, 0.4342, -0.2829], [-0.2300, 0.4570, -0.3080], ...caja(0.0095, 0.0105, -0.225), ...side(-0.5767, 0.0165), ...up(-0.5767), ...reloj]);
   wire('s_bencina', [[-1.480, 0.480, 0.170], [-1.452, 0.489, 0.110], [-1.447, 0.490, 0.050], [-1.447, 0.490, -0.050], [-1.447, 0.488, -0.150], [-1.446, 0.485, -0.250], [-1.440, 0.484, -0.340], [-1.420, 0.482, -0.378], [-1.380, 0.480, -0.3865], ...trunkRun(0.0220).slice(0, 7).reverse(), ...caja(0.0020, 0.0105), ...side(-0.5692, 0.0165), ...up(-0.5692), ...reloj]);
-  wire('s_termo', [[-0.2801, 0.6547, -0.0369], [-0.2269, 0.6549, -0.0523], [-0.1764, 0.6454, -0.0731], [-0.1321, 0.6336, -0.1044], [-0.0959, 0.6173, -0.1431], [-0.0760, 0.5852, -0.1836], [-0.0699, 0.5434, -0.2195], [-0.0753, 0.4987, -0.2518], [-0.1000, 0.4600, -0.2830], ...caja(0.0135, 0.0180, -0.095), ...side(-0.5807, 0.0240), ...up(-0.5807), ...mando, [0.6268, 0.7380, 0.3350]]);
-  wire('sonda', [[-0.5288, 0.4153, -0.2888], [-0.5172, 0.4392, -0.3104], [-0.4924, 0.4533, -0.3335], [-0.4700, 0.4570, -0.3620], ...caja(0.0060, 0.0180, -0.465), ...side(-0.5732, 0.0240), ...up(-0.5732), ...mando, [0.6268, 0.7380, 0.3090]]);
+  if (!ES92) wire('s_termo', [[-0.2801, 0.6547, -0.0369], [-0.2269, 0.6549, -0.0523], [-0.1764, 0.6454, -0.0731], [-0.1321, 0.6336, -0.1044], [-0.0959, 0.6173, -0.1431], [-0.0760, 0.5852, -0.1836], [-0.0699, 0.5434, -0.2195], [-0.0753, 0.4987, -0.2518], [-0.1000, 0.4600, -0.2830], ...caja(0.0135, 0.0180, -0.095), ...side(-0.5807, 0.0240), ...up(-0.5807), ...mando, [0.6268, 0.7380, 0.3350]]);
+  if (!ES92) wire('sonda', [[-0.5288, 0.4153, -0.2888], [-0.5172, 0.4392, -0.3104], [-0.4924, 0.4533, -0.3335], [-0.4700, 0.4570, -0.3620], ...caja(0.0060, 0.0180, -0.465), ...side(-0.5732, 0.0240), ...up(-0.5732), ...mando, [0.6268, 0.7380, 0.3090]]);
   const LAMP = s => [[-2.4120, 0.8000, s * 0.6200], [-2.4140, 0.8450, s * 0.6160]];
   wire('s_freno', [[0.4070, 0.8080, -0.4200], [0.4200, 0.7850, -0.4600], [0.4550, 0.7600, -0.5050], [0.5050, 0.7450, -0.5350], [0.5660, 0.7460, -0.5520], [0.5940, 0.7220, -0.5687], ...sideRun(-0.5842, 0.0165), ...boxRun(0.0170, 0.0105).slice(1, -1), ...trunkRun(0.0112), ...tailRun(-1, -0.0090), ...LAMP(-1)]);
   A('s_freno', tube([trunkRun(0.0112)[TRUNK.length - 1], ...tailRun(1, -0.0090), ...LAMP(1)], 0.0035), 'sensor', { wire: true, pick: false, ex: null });

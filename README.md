@@ -21,6 +21,14 @@ Incluye:
 
 Todo comparte un solo motor, una sola batería y una sola carga. Trae además el mapa de sensores, diagramas animados, ficha técnica, plan de mantención, diagnóstico y un mapa de qué tan preciso es cada dato.
 
+## Modelo 1992 (no catalítico)
+
+Se elige en la pestaña Sistemas o con `?modelo=1992` en la dirección. El de 1996 es el que se ve por defecto y no cambia.
+
+Qué cambia en el de 1992: caja de 4 velocidades, encendido por platinos, escape sin catalizador ni sensor de oxígeno, faros redondos de 7 pulgadas, letrero SUPER CARRY y pintura azul. Las diferencias de datos están en `src/data92.js`; las de la geometría, en los `if (ES92)`.
+
+Falta confirmar en el furgón: la forma exterior de la caja de 4, la relación del diferencial, los números de parte del distribuidor (vienen de un catálogo que no es específico de Chile), el silenciador delantero, los neumáticos, el interior y el tono de azul. El frente se dibujó a partir de una foto de referencia.
+
 ## Cómo está hecho
 
 | Archivo | Qué tiene |

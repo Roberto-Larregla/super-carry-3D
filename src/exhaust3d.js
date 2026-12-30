@@ -2,6 +2,7 @@
 // catalizador, tubo que pasa sobre el puente, silenciador y cola; las tres gomas de donde cuelga, y los cuatro protectores de calor.
 // Orden y forma: láminas y fotos del manual. Recorrido, altura e inclinación: tres fotos de un furgón gemelo sin catalizador (±2 cm; el silenciador y
 // la cola, ±1); el catalizador va donde aquél lleva un silenciador chico. Gomas y protectores quedan donde los dejan los travesaños (aprox.).
+import { ES92 } from './modelo.js';
 import * as THREE from 'three';
 import { TILT, ENG, PISO } from './geom.js';
 import { loft, smooth, fold, flank, plate, outward } from './frame3d.js';
@@ -50,13 +51,12 @@ export function buildExhaust(ctx, A, E) {
   { const L = 0.135, B = 0.100, w = 0.0640, h = 0.0540, n = 56, row = 7, cos = x => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)));
     const X = []; for (const x of [-L, -L + 0.012, -L + 0.024, -B - 0.004]) X.push(x); for (let i = 0; i <= 5; i++) { const c = -B + i * 0.040; for (const d of i === 0 ? [0, 0.0035, 0.0075] : i === 5 ? [-0.0075, -0.0035, 0] : [-0.0075, -0.0035, 0.0035, 0.0075]) X.push(c + d); } for (const x of [B + 0.004, L - 0.024, L - 0.012, L]) X.push(x);
     const win = (v, a, b, e) => cos((v - a) / e) * cos((b - v) / e);
-    const ring = x => { const k = Math.abs(x) <= B ? 1 : 1 - cos((Math.abs(x) - B) / (L - B)), rw = 0.0215 + (w - 0.0215) * k, rh = 0.0215 + (h - 0.0215) * k, cx = ((x + B) / 0.040) % 1, px = Math.abs(x) < B ? win(cx * 0.040, 0.0035, 0.0365, 0.004) : 0;
+    const ring = x => { const k = Math.abs(x) <= B ? 1 : 1 - cos((Math.abs(x) - B) / (L - B)), rw = 0.0215 + (w - 0.0215) * k, rh = 0.0215 + (h - 0.0215) * k, cx = ((x + B) / 0.040) % 1, px = Math.abs(x) < B ? win(cx * 0.040, 0.0035, 0.0365, 0.004) * (ES92 ? 0 : 1) : 0;
       return Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a), e = 2 / (2 + 0.7 * k), q = (i % (n / 2)) / (n / 2) * 4, fr = q % 1, pt = win(fr * row, 0.7, row - 0.7, 1.0), d = 0.0034 * px * pt; return [CAT.x + x, CAT.y + Math.sign(sa) * Math.abs(sa) ** e * (rh - d), CAT.z + Math.sign(ca) * Math.abs(ca) ** e * (rw - d)]; }); };
     A('catalizador', smooth(outward(loft(X.map(ring), false)), 0.75), 'chrome', { double: true });
     for (const s of [-1, 1]) A('catalizador', plate([[-L + 0.010, 0.0275], [-L + 0.022, 0.0440], [-B - 0.004, w + 0.0070], [-B + 0.006, w + 0.0085], [B - 0.006, w + 0.0085], [B + 0.004, w + 0.0070], [L - 0.022, 0.0440], [L - 0.010, 0.0275], [L - 0.024, 0.0300], [B, w - 0.0040], [-B, w - 0.0040], [-L + 0.024, 0.0300]].map(([x, z]) => [CAT.x + x, CAT.z + s * z]), CAT.y - 0.0014, CAT.y + 0.0014), 'chrome');
-    const E2 = Array.from({ length: 32 }, (_, i) => { const a = i / 32 * 2 * Math.PI; return [Math.cos(a) * 0.0530, Math.sin(a) * 0.0440]; }); A('catalizador', discX(poly(E2), 0.150), 'ceramic', { p: [CAT.x, CAT.y, CAT.z], casing: false });
-    A('catalizador', discX(poly(E2.map(([a, b]) => [a * 1.13, b * 1.155])), 0.138), 'beige', { p: [CAT.x, CAT.y, CAT.z], casing: false }); }                               // manta de fibra que lo aprieta contra la carcasa
-
+    if (!ES92) { const E2 = Array.from({ length: 32 }, (_, i) => { const a = i / 32 * 2 * Math.PI; return [Math.cos(a) * 0.0530, Math.sin(a) * 0.0440]; }); A('catalizador', discX(poly(E2), 0.150), 'ceramic', { p: [CAT.x, CAT.y, CAT.z], casing: false });
+    A('catalizador', discX(poly(E2.map(([a, b]) => [a * 1.13, b * 1.155])), 0.138), 'beige', { p: [CAT.x, CAT.y, CAT.z], casing: false }); } }                               // manta de fibra que lo aprieta contra la carcasa
   // ════════ TUBO SOBRE EL PUENTE, SILENCIADOR Y COLA ════════
   const over = [[CAT.x - 0.133, CAT.y, CAT.z], [-1.3950, 0.3290, -0.3145], [-1.4250, 0.3520, -0.3120], [-1.4580, 0.3860, -0.3080], [-1.4900, 0.4120, -0.3070], [-1.5400, 0.4420, -0.3130], [-1.6000, 0.4640, -0.3190], [-1.6800, 0.4710, -0.3180], [-1.7600, 0.4670, -0.3120], [-1.8300, 0.4540, -0.3060], [-1.8900, 0.4320, -0.2990], [-1.9350, 0.4090, -0.2935], [-1.9650, 0.3995, -0.2922], [-2.0050, 0.3942, -0.2940]];
   pipe('silenciador', over, RP, 130);

@@ -1,4 +1,5 @@
 import { s, svg, t, callout, clamp, h, range, seg, button, readout } from '../svgkit.js';
+import { ES92 } from '../modelo.js';
 import { GEARS, REV, FINAL, TIRES, kmh } from '../data.js';
 
 const SERIES = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4']; // validado para fondo claro (con leyenda y tabla)
@@ -38,7 +39,7 @@ export function transmision(root) {
   t(fc, 112, 12, 'Cable al pedal', 'lbl lbl-xs');
 
   // ═══ Caja ═══
-  const fg = svg(400, 250, 'Caja de cambios de 5 velocidades: eje de entrada, eje principal y contraeje');
+  const fg = svg(400, 250, ES92 ? 'Caja de cambios de 4 velocidades: eje de entrada, eje principal y contraeje' : 'Caja de cambios de 5 velocidades: eje de entrada, eje principal y contraeje');
   const YM = 86, YC = 166, D = 80, K = 1.5;
   const pairs = [
     { id: 'in', x: 48, q: 1 / K, lbl: 'Entrada' },
@@ -46,7 +47,7 @@ export function transmision(root) {
     { id: '2', x: 178, q: 1.95 / K, lbl: '2.ª' },
     { id: '1', x: 238, q: 3.652 / K, lbl: '1.ª' },
     { id: '5', x: 368, q: 0.8 / K, lbl: '5.ª' },
-  ].map(p => ({ ...p, rm: D * p.q / (1 + p.q), rc: D / (1 + p.q) }));
+  ].filter(p => !ES92 || p.id !== '5').map(p => ({ ...p, rm: D * p.q / (1 + p.q), rc: D / (1 + p.q) }));
   s('line', { x1: 0, y1: YM, x2: 60, y2: YM, class: 'shaft' }, fg);
   const mainShaft = s('line', { x1: 62, y1: YM, x2: 398, y2: YM, class: 'shaft' }, fg);
   const cShaft = s('line', { x1: 28, y1: YC, x2: 384, y2: YC, class: 'shaft' }, fg);
@@ -156,7 +157,7 @@ export function transmision(root) {
   // ═══ Controles ═══
   const rdC = readout(), rdG = readout(), rdD = readout();
   const pedC = range({ label: 'Pedal de embrague', min: 0, max: 100, step: 1, value: 0, fmt: v => Math.round(v) + ' %', oninput: v => st.pedal = v });
-  const gearC = seg({ label: 'Marcha', options: ['N', '1', '2', '3', '4', '5', 'R'].map(v => ({ v, t: v === 'N' ? 'N' : v === 'R' ? 'R' : v + '.ª' })), value: st.gear, onchange: v => { st.gear = v; drawChart(); } });
+  const gearC = seg({ label: 'Marcha', options: ['N', '1', '2', '3', '4', '5', 'R'].filter(v => !ES92 || v !== '5').map(v => ({ v, t: v === 'N' ? 'N' : v === 'R' ? 'R' : v + '.ª' })), value: st.gear, onchange: v => { st.gear = v; drawChart(); } });
   const rpmC = range({ label: 'Motor', min: 900, max: 5500, step: 50, value: st.rpm, fmt: v => Math.round(v).toLocaleString('es-CL') + ' rpm', oninput: v => { st.rpm = v; drawChart(); } });
   const tireSel = h('select', { id: 'tiresel' }, TIRES.map(tt => h('option', { value: tt.id }, tt.label)));
   tireSel.addEventListener('change', () => { st.tire = TIRES.find(x => x.id === tireSel.value); drawChart(); if (!tableWrap.hidden) drawTable(); });
@@ -170,7 +171,7 @@ export function transmision(root) {
     h('figure', { class: 'fig' }, fg, h('figcaption', {}, 'Esquema de principio con las relaciones de fábrica; los engranajes van en el orden de la caja. La 4.ª es directa: el sincronizador une la entrada con el eje principal y el contraeje gira en vacío. El tamaño de los engranajes está dibujado en proporción a cada relación.')),
     rdG, h('div', { class: 'controls' }, gearC, rpmC, tireC),
     h('h4', { class: 'subh' }, 'Velocidad en cada marcha'),
-    h('figure', { class: 'fig chart' }, legend, fch, h('figcaption', {}, 'Velocidad = rpm ÷ (relación × 5,125) × circunferencia del neumático. Con sus 175/70 R13 da unos 25,9 km/h cada 1.000 rpm en 5.ª; con el 155 R12 de fábrica, 24,9 (la prueba de 1986 midió 24,8). Toca el gráfico para leer valores.'), tblBtn, tableWrap),
+    h('figure', { class: 'fig chart' }, legend, fch, h('figcaption', {}, ES92 ? 'Velocidad = rpm ÷ (relación × 5,125) × circunferencia del neumático. La relación del diferencial de la caja de 4 falta confirmarla. Toca el gráfico para leer valores.' : 'Velocidad = rpm ÷ (relación × 5,125) × circunferencia del neumático. Con sus 175/70 R13 da unos 25,9 km/h cada 1.000 rpm en 5.ª; con el 155 R12 de fábrica, 24,9 (la prueba de 1986 midió 24,8). Toca el gráfico para leer valores.'), tblBtn, tableWrap),
     h('h4', { class: 'subh' }, 'Diferencial'),
     h('figure', { class: 'fig' }, fd, h('figcaption', {}, 'Los planetarios mueven los palieres (semiflotantes) de cada rueda.')), rdD, h('div', { class: 'controls' }, curveC),
   );

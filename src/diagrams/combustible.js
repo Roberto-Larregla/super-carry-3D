@@ -1,3 +1,4 @@
+import { ES92 } from '../modelo.js';
 import { s, svg, t, callout, clamp, lerp, rad, h, range, seg, button, readout } from '../svgkit.js';
 
 export function combustible(root) {
@@ -129,8 +130,8 @@ export function combustible(root) {
     h('figure', { class: 'fig' }, f, h('figcaption', {}, 'Esquema de un carburador monocuerpo dibujado en vertical para que se lean sus circuitos. El de este motor (Mikuni, según el manual) es de tiro horizontal: el venturi va acostado, el aire baja del filtro por un codo y entra de costado, y la mezcla sale de lado al múltiple. Los chicleres tienen orificios calibrados: cualquier suciedad cambia la mezcla.')),
     h('figure', { class: 'fig slim' }, f3),
     rd,
-    h('div', { class: 'controls' }, thrCtl, h('div', { class: 'ctl btnrow' }, kick, back), chokeCtl, contactCtl, modeCtl),
-    h('figure', { class: 'fig' }, f2, h('figcaption', {}, 'Así funcionaba el sistema de fábrica chileno con catalizador (piezas confirmadas en el catálogo de repuestos). Con el carburador no catalítico la mezcla ya no se corrige sola: depende de los chicleres y del ajuste del tornillo de mezcla.')),
+    h('div', { class: 'controls' }, thrCtl, h('div', { class: 'ctl btnrow' }, kick, back), chokeCtl, contactCtl, ...(ES92 ? [] : [modeCtl])),
+    ES92 ? '' : h('figure', { class: 'fig' }, f2, h('figcaption', {}, 'Así funcionaba el sistema de fábrica chileno con catalizador (piezas confirmadas en el catálogo de repuestos). Con el carburador no catalítico la mezcla ya no se corrige sola: depende de los chicleres y del ajuste del tornillo de mezcla.')),
   );
 
   const halfW = y => y < 92 ? lerp(40, 34, (y - 24) / 68) : y < 146 ? lerp(34, 18, (y - 92) / 54) : y < 206 ? lerp(18, 32, (y - 146) / 60) : 32;
