@@ -2,6 +2,7 @@
 // Medido en los dos cortes a escala del manual (3-4), en sus fotos del motor afuera (3-10 a 3-14) y en las hojas de la culata,
 // el árbol de levas, la correa y los accesorios. Los cortes dibujan la culata 19 mm más alta de lo que es: la altura del árbol
 // de levas la fija la correa dentada de 88 dientes con su tensor. Lo que las fotos no dejan medir va aproximado.
+import { ES92 } from './modelo.js';
 import * as THREE from 'three';
 import { CYL_X, FIRE_OFF, DIR, R, L, CH, DECK, BORE_R, TILT, cyclePhi, phaseOf, PHASES, worldToEng, CAM_Y, PUMP, ALT, TENS, TBELT, beltPath, timingLoop } from './geom.js';
 import { loft, fold, smooth } from './frame3d.js';
@@ -564,7 +565,7 @@ export function buildEngine(ctx, parent) {
     const a = at('s_temp'), K = (geo, kind, d) => orientY(P('s_temp', geo, kind, { p: a.clone().addScaledVector(UP, d).toArray() }), UP.toArray());
     K(cylY(0.0085, 0.006, 6), 'brass', -0.012); K(cylY(0.0062, 0.010, 14), 'brass', -0.004); K(rbox(0.0025, 0.007, 0.006, 0.001), 'steel', 0.0035);
   }
-  { // interruptor térmico (sistema catalítico original)
+  if (!ES92) { // interruptor térmico (sistema catalítico original)
     const a = at('s_termo'), K = (geo, kind, d) => orientY(P('s_termo', geo, kind, { p: a.clone().addScaledVector(UP, d).toArray() }), UP.toArray());
     K(cylY(0.0085, 0.006, 6), 'brass', -0.018); K(cylY(0.006, 0.012, 14), 'dark', -0.008); K(cylY(0.0025, 0.007, 8), 'brass', 0.001);
   }
@@ -646,7 +647,7 @@ export function buildEngine(ctx, parent) {
     const hot = [[X1(-207), 0.2080, -0.1385], [X1(-207), 0.2330, -0.1380], [X1(-212), 0.2515, -0.1360], [X1(-226), 0.2640, -0.1305], [X1(-250), 0.2690, -0.1235], [X1(-280), 0.2705, -0.1180], [X1(-308), 0.2708, -0.1150]];
     P('mult_esc', tube(hot, 0.0205, false, 40, 20), 'steel', { side: 'ex', double: true, casing: true });   // codo del aire caliente: sube, se recuesta hacia la culata y mira hacia atrás
     P('mult_esc', cylX(0.0222, 0.003, 28), 'steel', { p: [X1(-305), 0.2708, -0.1152], side: 'ex' }); }
-  { // sensor de oxígeno (versión catalítica), en la salida del múltiple
+  if (!ES92) { // sensor de oxígeno (versión catalítica), en la salida del múltiple
     const a = at('sonda'), d = V(0, 0.906, 0.423), K = (geo, kind, q) => orientY(P('sonda', geo, kind, { p: a.clone().addScaledVector(d, q).toArray(), side: 'ex' }), d.toArray());
     K(cylY(0.011, 0.007, 6), 'chrome', -0.012); K(cylY(0.0085, 0.022, 16), 'steel', 0.002); K(cylY(0.0048, 0.012, 10), 'ceramic', 0.018);
   }
@@ -698,8 +699,16 @@ export function buildEngine(ctx, parent) {
   const relC = group('s_senal', parent, [0, 0, 0], ex('s_senal'));
   const relD = onAxis(new THREE.Group()); relC.add(relD);
   const rel = new THREE.Group(); rel.position.set(0, FLD + 0.0330, 0); relD.add(rel); A.reluctor = rel;
+  if (ES92) {   // leva de 4 puntas en el eje, brazo móvil con su contacto, yunque fijo y condensador
+    add('s_senal', (() => { const g = new THREE.ExtrudeGeometry(gearShape(0.0100, 4, 0.0030), { depth: 0.008, bevelEnabled: false, curveSegments: 4 }); g.rotateX(-Math.PI / 2); g.translate(0, -0.004, 0); return g; })(), 'brushed', { parent: rel, ex: null });
+    const pt = (geo, kind, p) => add('s_senal', geo, kind, { parent: relD, p: [p[0], FLD + 0.0330 + p[1], p[2]], ex: null });
+    pt(rbox(0.004, 0.006, 0.026, 0.001), 'steel', [0.0145, 0, -0.004]); pt(cylY(0.0030, 0.010, 10), 'chrome', [0.0145, 0, -0.018]);
+    pt(cylX(0.0028, 0.004, 10), 'copper', [0.0185, 0, 0.008]); pt(rbox(0.004, 0.008, 0.008, 0.001), 'copper', [0.0230, 0, 0.008]);
+    pt(cylY(0.0072, 0.022, 16), 'alu', [-0.006, 0.001, 0.0225]);
+  } else {
   add('s_senal', (() => { const g = new THREE.ExtrudeGeometry(gearShape(0.0150, 4, 0.0055), { depth: 0.006, bevelEnabled: false, curveSegments: 4 }); g.rotateX(-Math.PI / 2); g.translate(0, -0.003, 0); return g; })(), 'steel', { parent: rel, ex: null });
-  add('s_senal', rbox(0.010, 0.011, 0.012, 0.002), 'copper', { parent: relD, p: [0.0225, FLD + 0.0330, 0], ex: null });
+    add('s_senal', rbox(0.010, 0.011, 0.012, 0.002), 'copper', { parent: relD, p: [0.0225, FLD + 0.0330, 0], ex: null });
+  }
   { // manguera de vacío: cápsula del distribuidor → toma del carburador
     carbG.updateMatrix(); const port = V(-0.012, 0.038, 0.022).applyMatrix4(carbG.matrix), g = new THREE.Matrix4().compose(V(-0.0400, FLD + 0.0460, 0.0180), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), 0.62), V(1, 1, 1)), n0 = V(-0.0215, 0, 0).applyMatrix4(g), n1 = V(-0.040, 0, 0).applyMatrix4(g);
     P('distribuidor', tube([dPt(n0.x, n0.y, n0.z), dPt(n1.x, n1.y, n1.z), dPt(n1.x - 0.004, n1.y + 0.040, n1.z - 0.012), VAN(-0.560, 0.545, 0.075), VAN(-0.480, 0.590, 0.085), VAN(-0.420, 0.642, 0.055), port.clone().addScaledVector(UP, 0.018), port], 0.003, false, 70), 'rubber', {});

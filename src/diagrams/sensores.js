@@ -1,5 +1,6 @@
 // Mapa de sensores: planta y costado izquierdo (conductor), con las mismas coordenadas del modelo 3D.
 // La silueta del costado es la misma curva con que se construye la carrocería 3D (body3d.js).
+import { ES92 } from '../modelo.js';
 import { s, svg, t } from '../svgkit.js';
 import { PARTS, SENSORS, STATUS } from '../data.js';
 import { engToWorld, WB, RW, TANK, COLUMN } from '../geom.js';
@@ -64,7 +65,7 @@ export function sensorMap(host, { onPick } = {}) {
   t(g, X(tx + 0.15), YT(tz) + 4, 'estanque', 'lbl-xs m-tag', 'middle');
   // tablero y controlador (destino de las señales)
   wrect(g, 0.364, 0.460, COLUMN.c[2] - 0.115, COLUMN.c[2] + 0.115, YT, 'm-dash', 0.018);
-  wrect(g, 0.44, 0.56, 0.355, 0.445, YT, 'm-ctrl', 0.018);
+  if (!ES92) wrect(g, 0.44, 0.56, 0.355, 0.445, YT, 'm-ctrl', 0.018);
 
   // ════════ COSTADO IZQUIERDO ════════
   t(g, 24, 348, 'Costado izquierdo (lado conductor)', 'lbl-s strong');

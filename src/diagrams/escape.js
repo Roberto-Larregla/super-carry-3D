@@ -1,3 +1,4 @@
+import { ES92 } from '../modelo.js';
 import { s, svg, t, callout, clamp, lerp, h, range, seg, readout, particles } from '../svgkit.js';
 
 const ORDER = [0, 2, 3, 1]; // índices de cilindro 1,3,4,2
@@ -16,9 +17,9 @@ export function escape(root) {
   // catalizador
   s('rect', { x: 146, y: 122, width: 92, height: 56, rx: 18, class: 'cat' }, f);
   const mono = s('g', { class: 'mono' }, f);
-  for (let x = 160; x < 228; x += 8) for (let y = 132; y < 172; y += 8) s('rect', { x, y, width: 6, height: 6, class: 'cell' }, mono);
+  for (let x = 160; !ES92 && x < 228; x += 8) for (let y = 132; y < 172; y += 8) s('rect', { x, y, width: 6, height: 6, class: 'cell' }, mono);
   // sensor O2
-  s('rect', { x: 104, y: 132, width: 8, height: 14, rx: 2, class: 'o2' }, f);
+  if (!ES92) s('rect', { x: 104, y: 132, width: 8, height: 14, rx: 2, class: 'o2' }, f);
   // silenciador
   s('rect', { x: 268, y: 120, width: 100, height: 60, rx: 22, class: 'muffler' }, f);
   s('path', { d: 'M282,136 L360,136 M282,164 L360,164 M300,124 L300,176 M340,124 L340,176', class: 'baffle' }, f);
@@ -37,9 +38,9 @@ export function escape(root) {
   for (let i = 0; i < 70; i++) mol.push({ alive: false, el: s('circle', { r: 2.3, class: 'm-co' }, f) });
   // etiquetas
   callout(f, 59, 40, 140, 26, 'Múltiple de escape: cilindros\n1-4 y 2-3 por separado', 'start');
-  callout(f, 108, 146, 58, 192, 'Sensor O₂ (original)', 'middle');
+  if (!ES92) callout(f, 108, 146, 58, 192, 'Sensor O₂ (original)', 'middle');
   callout(f, 126, 138, 134, 104, 'Brida con resortes', 'start');
-  callout(f, 192, 178, 192, 204, 'Catalizador: monolito\ncerámico con metales nobles', 'middle');
+  callout(f, 192, 178, 192, 204, ES92 ? 'Silenciador delantero' : 'Catalizador: monolito\ncerámico con metales nobles', 'middle');
   callout(f, 321, 180, 330, 204, 'Silenciador', 'middle');
   t(f, 398, 54, 'Piso de carga', 'lbl lbl-xs', 'end'); t(f, 150, 88, 'Protectores de calor', 'lbl lbl-xs'); callout(f, 293, 106, 318, 98, 'Gomas', 'start', 'lbl lbl-xs');
   t(f, 398, 170, 'cola →', 'lbl lbl-xs', 'end');
@@ -99,9 +100,9 @@ export function escape(root) {
   const hotC = seg({ label: 'Catalizador', options: [{ v: 'hot', t: 'Caliente' }, { v: 'cold', t: 'Frío (recién partido)' }], value: 'hot', onchange: v => st.hot = v === 'hot' });
   const richC = seg({ label: 'Mezcla', options: [{ v: 'ok', t: 'Bien ajustada' }, { v: 'rich', t: 'Rica' }], value: 'ok', onchange: v => st.rich = v === 'rich' });
   root.append(
-    h('figure', { class: 'fig' }, f, legend, h('figcaption', {}, 'Los pulsos de gases salen de cada cilindro en orden 1-3-4-2. El múltiple y el tubo son de doble puerto (manual): los cilindros 1 y 4 por un conducto y el 2 y 3 por otro, para que el pulso de uno no frene la salida del siguiente. En el furgón la salida del múltiple mira hacia atrás; una brida con resortes deja moverse al motor, el catalizador va al costado izquierdo del cardán y el silenciador, detrás del puente (manual y catálogo). Todo cuelga de tres gomas, y cuatro protectores de calor lo separan del piso.')),
-    rd, h('div', { class: 'controls' }, rpmC, hotC, richC),
-    h('figure', { class: 'fig slim' }, chem, h('figcaption', {}, 'Un catalizador de dos vías (como describe Wikipedia al Super Carry chileno) oxida CO y HC; necesita oxígeno sobrante y temperatura, que suele alcanzar unos 250–300 °C (valor general).')),
+    h('figure', { class: 'fig' }, f, legend, h('figcaption', {}, `Los pulsos de gases salen de cada cilindro en orden 1-3-4-2. El múltiple y el tubo son de doble puerto (manual): los cilindros 1 y 4 por un conducto y el 2 y 3 por otro, para que el pulso de uno no frene la salida del siguiente. En el furgón la salida del múltiple mira hacia atrás; una brida con resortes deja moverse al motor, el ${ES92 ? 'silenciador delantero' : 'catalizador'} va al costado izquierdo del cardán y el silenciador, detrás del puente (manual y catálogo). Todo cuelga de tres gomas, y cuatro protectores de calor lo separan del piso.`)),
+    rd, h('div', { class: 'controls' }, rpmC, ...(ES92 ? [] : [hotC, richC])),
+    ES92 ? '' : h('figure', { class: 'fig slim' }, chem, h('figcaption', {}, 'Un catalizador de dos vías (como describe Wikipedia al Super Carry chileno) oxida CO y HC; necesita oxígeno sobrante y temperatura, que suele alcanzar unos 250–300 °C (valor general).')),
   );
 
   root.append(h('h4', { class: 'subh' }, 'Ventilación del cárter (PCV)'),
@@ -149,7 +150,7 @@ export function escape(root) {
     mol.forEach(m => { if (!m.alive) m.done = false; });
     f.classList.toggle('cat-hot', st.hot);
     chemNote.textContent = st.hot ? (st.rich ? 'falta O₂: conversión parcial' : 'convirtiendo') : 'frío: casi sin conversión';
-    rd.innerHTML = `<b>${st.hot ? (st.rich ? 'Mezcla rica: el catalizador no tiene oxígeno suficiente.' : 'Catalizador caliente y mezcla correcta: CO y HC se oxidan.') : 'Catalizador frío: los gases pasan casi sin tratar.'}</b>` +
+    rd.innerHTML = ES92 ? '<b>Sin catalizador.</b><span class="sub">El motor va bajo los asientos: cualquier fuga antes de la cola puede meter monóxido en la cabina.</span>' : `<b>${st.hot ? (st.rich ? 'Mezcla rica: el catalizador no tiene oxígeno suficiente.' : 'Catalizador caliente y mezcla correcta: CO y HC se oxidan.') : 'Catalizador frío: los gases pasan casi sin tratar.'}</b>` +
       `<span class="sub">${st.rich ? 'Con el carburador no catalítico la mezcla depende sólo del ajuste: si queda rica, el catalizador se recalienta, puede taparse y aumentan CO y HC en la revisión técnica. ' : ''}${!st.hot ? 'Los trayectos cortos en ciudad hacen que el catalizador pase mucho tiempo frío. ' : ''}El motor va bajo los asientos: cualquier fuga antes del silenciador puede meter monóxido en la cabina.</span>`;
   }
   frame(0.016); pcvFrame(0.016);

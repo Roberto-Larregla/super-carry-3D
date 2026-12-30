@@ -1,3 +1,4 @@
+import { ES92 } from '../modelo.js';
 import { s, svg, t, callout, clamp, rad, pol, h, range, seg, readout } from '../svgkit.js';
 import { advanceAt, altMaxAt, EK } from '../elecsim.js';
 import { ALT_K } from '../motor.js';
@@ -9,7 +10,7 @@ export function encendido(root, link) {
   const st = { mode: 'run', rpm: 900, load: 0.4, rotor: 0, sparkT: [0, 0, 0, 0] };
 
   // ═══ Circuito de encendido ═══
-  const f = svg(400, 348, 'Circuito de encendido electrónico: chapa, bobina, módulo, distribuidor y bujías');
+  const f = svg(400, 348, ES92 ? 'Circuito de encendido por platinos: chapa, bobina, platinos, distribuidor y bujías' : 'Circuito de encendido electrónico: chapa, bobina, módulo, distribuidor y bujías');
   // chapa de contacto
   s('circle', { cx: 44, cy: 44, r: 22, class: 'node' }, f);
   const key = s('path', { class: 'keyptr' }, f);
@@ -31,7 +32,7 @@ export function encendido(root, link) {
   const relG = s('g', {}, f);
   s('path', { d: (() => { let d = ''; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; const [x0, y0] = pol(272, 43, 8, a - 0.38); const [x1, y1] = pol(272, 43, 15, a - 0.13); const [x2, y2] = pol(272, 43, 15, a + 0.13); const [x3, y3] = pol(272, 43, 8, a + 0.38); d += `${i ? 'L' : 'M'}${x0},${y0} L${x1},${y1} L${x2},${y2} L${x3},${y3}`; } return d + 'Z'; })(), class: 'reluctor' }, relG);
   s('rect', { x: 290, y: 37, width: 7, height: 12, rx: 2, class: 'pickup' }, f);
-  t(f, 344, 34, 'Módulo y', 'lbl lbl-xs strong', 'middle'); t(f, 344, 46, 'generador de señal', 'lbl lbl-xs', 'middle'); t(f, 344, 60, '(en el distribuidor)', 'lbl lbl-xs muted', 'middle');
+  t(f, 344, 34, ES92 ? 'Platinos y' : 'Módulo y', 'lbl lbl-xs strong', 'middle'); t(f, 344, 46, ES92 ? 'condensador' : 'generador de señal', 'lbl lbl-xs', 'middle'); t(f, 344, 60, '(en el distribuidor)', 'lbl lbl-xs muted', 'middle');
   s('path', { d: 'M390,62 L396,62 L396,80 M390,80 L402,80', class: 'wire gnd' }, f);
   // tapa del distribuidor y rotor
   const D = { x: 200, y: 162, r: 52 };
@@ -118,7 +119,7 @@ export function encendido(root, link) {
     loadCtl = seg({ label: 'Carga', options: [{ v: '0.1', t: 'Ralentí' }, { v: '0.4', t: 'Parcial' }, { v: '1', t: 'A fondo' }], value: '0.4', onchange: v => st.load = +v });
   }
   root.append(
-    h('figure', { class: 'fig' }, f, h('figcaption', {}, 'Versión catalítica chilena: distribuidor 33100-85710 con módulo de encendido 33370-85710, sin platinos (el manual de servicio es de la versión con platinos 0,4–0,5 mm). Un engranaje en la punta del árbol de levas lo hace girar a la mitad del cigüeñal, en sentido horario visto desde la tapa, y el rotor reparte 4 chispas cada dos vueltas en orden 1-3-4-2. Punto: 8° APMS a 900 rpm.')),
+    h('figure', { class: 'fig' }, f, h('figcaption', {}, ES92 ? 'Encendido por platinos: separación 0,4–0,5 mm, cierre 52° ± 3° y condensador de 0,25 µF (manual). Un engranaje en la punta del árbol de levas hace girar el distribuidor a la mitad del cigüeñal, y el rotor reparte 4 chispas cada dos vueltas en orden 1-3-4-2. Punto: 8° APMS a 900 rpm.' : 'Versión catalítica chilena: distribuidor 33100-85710 con módulo de encendido 33370-85710, sin platinos (el manual de servicio es de la versión con platinos 0,4–0,5 mm). Un engranaje en la punta del árbol de levas lo hace girar a la mitad del cigüeñal, en sentido horario visto desde la tapa, y el rotor reparte 4 chispas cada dos vueltas en orden 1-3-4-2. Punto: 8° APMS a 900 rpm.')),
     rd,
     h('div', { class: 'controls' }, ...[modeCtl, rpmCtl, loadCtl].filter(Boolean)),
     h('figure', { class: 'fig slim' }, fa, h('figcaption', {}, 'Los contrapesos centrífugos adelantan la chispa al subir las rpm y la cápsula de vacío la adelanta a carga parcial, sólo con la mariposa abierta (manual). Las cifras del centrífugo y del vacío son estimadas: la curva exacta no está en las fuentes revisadas.')),
@@ -184,9 +185,9 @@ export function encendido(root, link) {
     const miss = S.miss ? ' El cable de la bujía del cilindro 3 está cortado: ese cilindro no explota.' : '';
     rd.innerHTML = m === 'off' ? '<b>LOCK.</b> Sin corriente en el primario: no hay chispa ni funciona la bomba de bencina.' :
       m === 'acc' ? '<b>ACC.</b> Tienen corriente la radio y el encendedor; el primario sigue cortado.' :
-      m === 'on' ? `<b>Contacto puesto, motor detenido.</b> La luz de carga se enciende porque el alternador no gira. La bobina recibe ${nf(S.V, 1)} V, pero sin giro el generador de señal no avisa y no hay chispa.` :
-      cranking ? `<b>Partida.</b> El motor de partida pide ≈ ${nf(Math.round(S.iCrank))} A y la batería baja a ${nf(S.V, 1)} V; el motor gira a ≈ ${nf(Math.round(rpm))} rpm${S.spark ? ' y el giro lento ya da señal y chispa.' : ', pero con tan poco voltaje no hay chispa.'}` :
-      `<b>${nf(Math.round(rpm))} rpm.</b> El generador de señal avisa al módulo cuándo cortar el primario; al cortarse, la bobina induce la alta tensión y el rotor la lleva a la bujía que corresponde.${miss}<span class="sub">Avance: ${nf(S.adv.base)}° de base + ${nf(S.adv.cent, 1)}° centrífugo + ${nf(S.adv.vac, 1)}° de vacío. El alternador entrega ${nf(S.iAlt, S.iAlt < 10 ? 1 : 0)} A a ${nf(S.V, 1)} V.</span>`;
+      m === 'on' ? `<b>Contacto puesto, motor detenido.</b> La luz de carga se enciende porque el alternador no gira. La bobina recibe ${nf(S.V, 1)} V, pero sin giro ${ES92 ? 'los platinos no se abren' : 'el generador de señal no avisa'} y no hay chispa.` :
+      cranking ? `<b>Partida.</b> El motor de partida pide ≈ ${nf(Math.round(S.iCrank))} A y la batería baja a ${nf(S.V, 1)} V; el motor gira a ≈ ${nf(Math.round(rpm))} rpm${S.spark ? ES92 ? ' y el giro lento ya abre los platinos y da chispa.' : ' y el giro lento ya da señal y chispa.' : ', pero con tan poco voltaje no hay chispa.'}` :
+      `<b>${nf(Math.round(rpm))} rpm.</b> ${ES92 ? 'La leva abre los platinos y corta el primario' : 'El generador de señal avisa al módulo cuándo cortar el primario'}; al cortarse, la bobina induce la alta tensión y el rotor la lleva a la bujía que corresponde.${miss}<span class="sub">Avance: ${nf(S.adv.base)}° de base + ${nf(S.adv.cent, 1)}° centrífugo + ${nf(S.adv.vac, 1)}° de vacío. El alternador entrega ${nf(S.iAlt, S.iAlt < 10 ? 1 : 0)} A a ${nf(S.V, 1)} V.</span>`;
   }
   frame(0.016);
   return { tick(dt) { frame(dt); } };

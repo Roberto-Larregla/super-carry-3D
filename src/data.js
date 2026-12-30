@@ -1,4 +1,6 @@
 // Datos del Suzuki Super Carry SK410 (Chile, 1996) — cada dato lleva su fuente.
+import { ES92 } from './modelo.js';
+import { aplicar92 } from './data92.js';
 
 export const SRC = {
   UK:   { short: 'Fábrica UK', kind: 'fab', title: 'Especificaciones técnicas Bedford Rascal / Suzuki Super Carry SK410 (1986–93), motor-car.net', url: 'https://motor-car.net/bedford/item/10087-rascal-1986-93' },
@@ -1254,3 +1256,5 @@ export const MIRA = {
   ciguenal: [280, -20], bielas: [275, -35], pistones: [275, -35], camisas: [280, -38], junta_culata: [280, 35], frenos_tras: [75, 15], rueda_repuesto: [160, -18], interior: [165, 34], panel: [180, 28], puertas_del: [58, 12], correderas: [74, 16], portalon: [152, 14], cinturones: [30, 20], parasoles: [30, 14], asientos: [35, 22],
   calef_radiador: [335, 20], calef_ventilador: [205, 15], calef_resistencia: [215, 12], calef_compuertas: [200, 14], calef_varillaje: [285, 10], calef_piolas: [300, 24], mangueta: [345, 35], bandeja: [340, -30], tirante: [345, -24], estabilizadora: [340, -30], barras_dir: [340, -30], pastillas: [255, 15], zapatas: [280, 12],
 };
+
+if (ES92) aplicar92({ SRC, PARTS, SPECS, DIAG, NEEDS, SENSORS, GEARS, TIRES });

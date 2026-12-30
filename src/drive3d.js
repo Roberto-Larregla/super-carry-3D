@@ -6,6 +6,7 @@
 // Medido en sus cortes a escala (11-3, 13-3 y 13-1-35): distancias a lo largo desde la cara de la campana, entre ejes, diámetros,
 // carcasa, extensión, horquilla de desembrague (sale por la derecha) y mando de cambios. Las dos mitades de la carcasa, su pestaña
 // y sus pernos, la extensión y el piñón loco: láminas 32 a 34 del catálogo. Aproximado: el selector por dentro.
+import { ES92 } from './modelo.js';
 import * as THREE from 'three';
 import { WB, RW, TILT, ENG } from './geom.js';
 import { gearShape, discX, lathe, poly } from './engine3d.js';
@@ -19,6 +20,7 @@ const CD = 0.0736, D = 0.0095, S = 0.045;     // entre ejes de la caja · carrer
 const CY = -0.0708, CZ = -0.0201;             // el contraeje va abajo y algo a la izquierda del principal
 const SEL = { N: 0, 1: -1, 2: -1, 3: 0, 4: 0, 5: 1, R: 1 }, SHF = { N: 0, 1: 1, 3: 1, 5: 1, 2: -1, 4: -1, R: -1 };   // rejilla en H: 1-3-5 arriba, 2-4-R abajo
 const GATE = { '-1,1': 1, '-1,-1': 2, '0,1': 3, '0,-1': 4, '1,1': 5, '1,-1': 'R' };
+if (ES92) { delete SEL[5]; delete SHF[5]; delete GATE['1,1']; }   // caja de 4: no hay 5.ª
 const RAD = Math.PI / 30;
 const XC = d => -0.334 - d / 1000;             // mm detrás de la cara de la campana → marco del motor
 const X = { in: XC(162), hi: XC(193), g3: XC(226), g2: XC(248), lo: XC(277), g1: XC(308), wallF: XC(141), wallC: XC(331), gR: XC(352), r5: XC(380), g5: XC(411), wallR: XC(431), spd: XC(463), yoke: XC(610), sel: XC(410) };
@@ -131,7 +133,7 @@ export function buildDrive(ctx, { eng, E, relS }) {
   for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.6; dyn(K('emb_disco', cylX(0.0092, 0.0125, 16), 'rubber', { parent: disc, p: [XF - 0.0045, Math.cos(a) * 0.0385, Math.sin(a) * 0.0385] })); }
   // contraeje (tren fijo): siempre engranado con el eje de entrada
   const RM = 0.0457, RC = RM * DK.pair.R[0] / DK.pair.R[1], RI = RM * DK.idler / DK.pair.R[1];                     // marcha atrás: radios según los dientes
-  const CX = [[X.in, rCd, DK.prim[1]], [X.g3, pr(...DK.pair[3])[0], 31], [X.g2, pr(...DK.pair[2])[0], 25], [X.g1, pr(...DK.pair[1])[0], 15], [X.gR, RC, 18], [X.g5, pr(...DK.pair[5])[0], 44]];
+  const CX = [[X.in, rCd, DK.prim[1]], [X.g3, pr(...DK.pair[3])[0], 31], [X.g2, pr(...DK.pair[2])[0], 25], [X.g1, pr(...DK.pair[1])[0], 15], [X.gR, RC, 18], ...(ES92 ? [] : [[X.g5, pr(...DK.pair[5])[0], 44]])];
   for (const [r, a, b] of [[0.0125, 128, 154], [0.0175, 154, 320], [0.0125, 320, 442]]) { const [g, q] = bar(r, a, b); K('caja_intermediario', g, 'steel', { parent: gC, p: q, press: 'p_c' }); }
   for (const [x, r, n] of CX) K('caja_intermediario', spur(r, n, W, 0.0122), 'steel', { parent: gC, p: [x, 0, 0], press: 'p_c' });
   // eje principal (salida) con los engranajes locos de 3.ª, 2.ª, 1.ª, marcha atrás y 5.ª
@@ -139,7 +141,7 @@ export function buildDrive(ctx, { eng, E, relS }) {
   K('caja_secundario', discX(gearShape(0.0238, 12, 0.0032, 0.0122), 0.0135, 8), 'brass', { parent: gOut, p: [X.spd, 0, 0] });      // sinfín del velocímetro
   K('caja_secundario', discX(gearShape(0.0126, 20, 0.0012), 0.085, 6), 'bar', { parent: gOut, p: [XC(547), 0, 0], press: 'p_out' });
   const FREE = {};
-  for (const [key, x, side, hub] of [[3, X.g3, 1, 1], [2, X.g2, -1, 0], [1, X.g1, 1, 0], ['R', X.gR, -1, 2], [5, X.g5, 1, 2]]) {
+  for (const [key, x, side, hub] of [[3, X.g3, 1, 1], [2, X.g2, -1, 0], [1, X.g1, 1, 0], ['R', X.gR, -1, 2], ...(ES92 ? [] : [[5, X.g5, 1, 2]])]) {
     const g = sub(gb, [x, 0, 0]), [nc, nm] = DK.pair[key], rp = key === 'R' ? RM : pr(nc, nm)[1], dx = HUBS[hub] - side * 0.0192 - x;    // dientes de enganche, a 19 mm del cubo
     K('caja_secundario', spur(rp, nm, W, HOLE), 'machined', { parent: g, press: 'p_' + key });
     K('caja_secundario', dog(hub), 'machined', { parent: g, p: [dx, 0, 0], press: 'p_' + key });
@@ -318,11 +320,11 @@ export function buildDrive(ctx, { eng, E, relS }) {
     if (!(g in SEL) || (sq.phase === 'idle' && g === sim.gear)) return;
     sq.target = g; sq.t = 0; sq.phase = st.auto ? 'press' : 'out';
   }
-  // recorrido automático: parte en 1.ª y pasa los cambios hasta 5.ª
+  // recorrido automático: parte en 1.ª y pasa todos los cambios
   const DEMO = [
     d => { if (!sim.on) start(); st.auto = true; st.throttle = 0; sim.brake = false; return d.t > 0.9; },
     d => { if (d.t === 0) requestGear(1); return sq.phase === 'idle' && d.t > 0.3; },
-    ...[2, 3, 4, 5].map(g => d => { st.throttle = 0.8; if (sq.phase === 'idle' && (sim.rpm > [0, 0, 3600, 3700, 3500, 3100][g] || d.t > 14)) { requestGear(g); return true; } return false; }),
+    ...(ES92 ? [2, 3, 4] : [2, 3, 4, 5]).map(g => d => { st.throttle = 0.8; if (sq.phase === 'idle' && (sim.rpm > [0, 0, 3600, 3700, 3500, 3100][g] || d.t > 14)) { requestGear(g); return true; } return false; }),
     d => sq.phase === 'idle' && d.t > 0.5, d => { st.throttle = 0.5; return d.t > 5; },
     d => { st.throttle = 0; if (d.t === 0) requestGear('N'); sim.brake = sq.phase === 'idle'; return Math.abs(sim.v) < 0.05 && sq.phase === 'idle'; },
     d => { sim.brake = false; return true; },

@@ -4,6 +4,7 @@
 //  · frente y atrás: escala por la patente (360 × 130 mm) y la trocha; dan los anchos y el "tumblehome" (los costados
 //    se cierran hacia el techo) y el estrechamiento de los extremos. Error típico ±2–3 cm.
 // Ejes: x adelante, y arriba, z a la derecha (acompañante). Origen: eje delantero, a nivel del suelo.
+import { ES92 } from './modelo.js';
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
 import { WB, RW, PCD, STUD0 } from './geom.js';
@@ -457,6 +458,7 @@ export function buildBody(ctx) {
 
   // ════════ frente ════════
   const fx = y => xFront(y);
+  const disc = (z, y, r) => new THREE.Path([...Array(48)].map((_, k) => new THREE.Vector2(z + r * Math.cos(k / 24 * Math.PI), y + r * Math.sin(k / 24 * Math.PI))));
   for (const s of [1, -1]) {
     // marco negro de los focos (foto de frente): borde interior de |z| 0,318 arriba a 0,286 en el tercio bajo, alto 0,748–0,962;
     // sigue el abombado de la cara 4,5 mm afuera y da la vuelta a la esquina
@@ -465,8 +467,9 @@ export function buildBody(ctx) {
     const yb = right[0][1], yt = right[right.length - 1][1], zo = Math.min(...right.map(r => r[0]));
     const outer = roundedPoly([...right, [0.318, yt], [0.306, 0.910], [0.293, 0.865], [0.286, 0.815], [0.286, yb]], [...right.map(() => 0), 0.015, 0.03, 0.03, 0.03, 0.012]);
     const hole = rrect(0.379, 0.796, 0.573, 0.928, 0.018);
-    faceSheet(Object.assign(toShape(outer), { holes: [hole] }), s, 0.0045, 'trim', 'trim', { base: 0, open: v => v.x > zo - 1e-4 });
+    faceSheet(Object.assign(toShape(outer), { holes: [ES92 ? disc(0.470, 0.855, 0.090) : hole] }), s, 0.0045, 'trim', 'trim', { base: 0, open: v => v.x > zo - 1e-4 });
     wrapShell('front', 0.748, 0.962, s, 0.0045, 0.045, 'trim', 'trim', 'luces', true);   // vuelta de la esquina y 4,5 cm por el costado (foto 3/4)
+    if (!ES92) {
     // óptica 194×132 mm centrada en el marco (foto): reflector plateado, ampolleta, mica clara y aro cromado
     const zc = 0.476, yc = 0.862, c = facePt(yc, s * zc, 0.0042), ang = Math.atan2(c.n.y, c.n.x);
     const lr = (d, r) => rrect(0.379 + d, yc - 0.066 + d, 0.573 - d, yc + 0.066 - d, r);   // contorno de la óptica achicado d
@@ -475,6 +478,15 @@ export function buildBody(ctx) {
     faceSheet(Object.assign(toShape(lr(0.03, 0.03)), { holes: [lr(0.05, 0.02)] }), s, 0.0018, 'brushed', 'lamp');   // cubre-ampolleta
     lamp(faceSheet(toShape(lr(0.002, 0.016)), s, 0.0075, 'lens', 'glass')[0], 'head', s);
     faceSheet(Object.assign(toShape(lr(-0.003, 0.02)), { holes: [lr(0.007, 0.012)] }), s, 0.0088, 'brushed', 'lamp', { base: 0.0035 });
+    } else {   // 1992: foco redondo Silvin de 7 pulgadas (Ø 178 mm): reflector, mica y aro cromado
+      const zc = 0.470, yc = 0.855, c = facePt(yc, s * zc, 0.0042), ang = Math.atan2(c.n.y, c.n.x), O = r => disc(zc, yc, r), ring = (a, b) => Object.assign(toShape(O(a)), { holes: [O(b)] });
+      lamp(B(cylX(0.014, 0.005, 16), 'lamp', 'lamp', { part: 'luces', p: c.p.toArray(), r: [0, 0, ang] }), 'head', s);
+      faceSheet(toShape(O(0.089)), s, 0.0012, 'alu', 'lamp');
+      faceSheet(ring(0.036, 0.022), s, 0.0018, 'brushed', 'lamp');
+      lamp(faceSheet(toShape(O(0.084)), s, 0.0075, 'lens', 'glass')[0], 'head', s);
+      faceSheet(ring(0.094, 0.082), s, 0.0092, 'chrome', 'lamp', { base: 0.0035 });
+    }
+    const zc = 0.476, yc = 0.862;
     // por dentro: la parte de atrás del foco asoma en el rincón bajo el tablero, con su cable (foto del lado copiloto)
     const hx = fx(yc) - 0.006, hy = yc + 0.01, zs = s * zc;
     B(rbox(0.046, 0.104, 0.165, 0.022), 'trim', 'int', { part: 'luces', p: [hx - 0.023, hy, zs] });
@@ -485,6 +497,15 @@ export function buildBody(ctx) {
   }
   // emblema: placa lisa (sin el logo de la marca) a la altura de los focos, como en la foto de frente
   faceSheet(toShape(rrect(-0.034, 0.821, 0.034, 0.879, 0.014)), 1, 0.0035, 'brushed', 'trim', { base: 0, part: 'carroceria' });
+  if (ES92) {   // letrero "SUPER CARRY" bajo el parabrisas, lado del copiloto (foto): letras hechas de trazos
+    const G = { S: '3,4 0,4 0,2 3,2 3,0 0,0', U: '0,4 0,0 3,0 3,4', P: '0,0 0,4 3,4 3,2 0,2', E: '3,4 0,4 0,0 3,0|0,2 2,2', R: '0,0 0,4 3,4 3,2 0,2 3,0', C: '3,4 0,4 0,0 3,0', A: '0,0 0,3 1.5,4 3,3 3,0|0,1.6 3,1.6', Y: '0,4 1.5,2 3,4|1.5,2 1.5,0' };
+    for (const [word, y0] of [['SUPER', 1.012], ['CARRY', 0.978]]) [...word].forEach((ch, i) => {
+      for (const line of G[ch].split('|')) {
+        const pts = line.split(' ').map(p => { const [u, v] = p.split(',').map(Number); const y = y0 + v * 0.0056, z = 0.500 - i * 0.031 - u * 0.0075; return facePt(y, z, 0.0045).p; });
+        for (let k = 1; k < pts.length; k++) B(tube([pts[k - 1], pts[k]], 0.0022, false, 2, 6), 'trim', 'trim', {});
+      }
+    });
+  }
   const wipers = [], WN = V(WS0[1] - WS1[1], WS1[0] - WS0[0], 0).normalize().negate();   // normal del parabrisas (hacia afuera)
   for (const zp of [0.0, -0.48]) {   // pivotes al centro y al lado conductor, en el cubretablero bajo la franja negra; estacionadas hacia el copiloto (foto de frente)
     const bo = bulgeOut(0.585, 1.152, zp + 0.2);
