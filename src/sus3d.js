@@ -4,7 +4,7 @@
 // y medidas: dibujos del manual (hojas 16-2 a 16-19 y 17-2 a 17-15); el bastidor va en frame3d.js. Todo se mueve: las ruedas
 // siguen el camino, la carrocería sube, cabecea y se inclina, y el volante gira la cadena completa.
 import * as THREE from 'three';
-import { WB, RW, TF, COLUMN, STRUT } from './geom.js';
+import { WB, RW, TF, COLUMN, STRUT, LIFT } from './geom.js';
 import { steeringWheel } from './steer3d.js';
 import { slabOn, columnPlate } from './pedals3d.js';
 import { buildFrame, railAt, loft, plate, flank, fold, smooth } from './frame3d.js';
@@ -58,8 +58,8 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
   // ════════ ADELANTE: McPherson (manual secc. 16) ════════
   // El pivote va de la rótula de la bandeja al apoyo de arriba del puntal, bajo el asiento: avance 5,8° e inclinación 11,7°. El
   // puntal no va por esa línea: su eje pasa por el mismo apoyo, pero abajo entra en la mangueta más hacia el centro.
-  const PT = { C: [0, RW, TF / 2], B: [-0.005, 0.220, 0.546], T: STRUT.T, S: STRUT.S, PI: [0.033, 0.2455, 0.148], TB: [0.500, 0.318, 0.195],
-    L: [0.009, 0.232, 0.416], bar: [0.145, 0.273, 0.280], tie: [STEER.K[0] - STEER.ra * Math.cos(STEER.alpha), STEER.y.tieOut, STEER.K[1] - STEER.ra * Math.sin(STEER.alpha)] };
+  const PT = { C: [0, RW, TF / 2], B: [-0.005, 0.220, 0.546], T: STRUT.T, S: STRUT.S, PI: [0.033, 0.2455 + LIFT, 0.148], TB: [0.500, 0.318 + LIFT, 0.195],
+    L: [0.009, 0.232 + LIFT * 0.33, 0.416], bar: [0.145, 0.273 + LIFT, 0.280], tie: [STEER.K[0] - STEER.ra * Math.cos(STEER.alpha), STEER.y.tieOut, STEER.K[1] - STEER.ra * Math.sin(STEER.alpha)] };
   const ST = { lo: 0.1125, up: 0.0605, wire: 0.011, r: 0.0398, n: 7.2 };     // espiral: asiento de abajo (desde S) y de arriba (desde el apoyo), alambre, radio medio y vueltas
   const FR = {};
   root.updateMatrixWorld(true);
@@ -106,14 +106,17 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
     const MT = (geo, kind, o = {}) => A('susp_del', geo, kind, { parent: mount, ...o });
     { const lobe = t => 0.0625 + 0.0110 * Math.cos(3 * (t - Math.PI / 2)), Q = [[0.0465, 0.010], [0.0510, 0.0010], [0, -0.0034], [0, -0.0064], [0.0495, -0.0026], [0.0445, 0.006], [0.0465, 0.010]];      // la chapa es un triángulo redondeado, con un perno en cada punta
       MT(smooth(loft(Q.map(([r, y]) => Array.from({ length: 54 }, (_, k) => { const t = k / 54 * Math.PI * 2, R = r || lobe(t); return [R * Math.cos(t), y, s * R * Math.sin(t)]; })), false), 0.6), 'steel', { double: true }); }
-    MT(lathe([[0.0175, 0.024], [0.0310, 0.024], [0.0355, 0.014], [0.0460, 0.006], [0.0470, -0.004], [0.0300, -0.012], [0.0175, -0.012]], 34), 'rubber', { double: true });
-    MT(lathe([[0.0175, -0.013], [0.0175, 0.025], [0.0225, 0.0265]], 26), 'steel', { double: true });
-    for (const [x, z] of [[-0.055, -0.0285], [0.051, -0.0325], [-0.006, 0.0555]]) { MT(cylY(0.004, 0.026, 10), 'steel', { p: [x, 0.008, s * z] }); MT(hexY(0.0085, 0.008), 'chrome', { p: [x, 0.0075, s * z] }); }
-    MT(lathe([[0.0002, 0.0392], [0.0120, 0.0390], [0.0215, 0.0378], [0.0275, 0.0352], [0.0312, 0.0310], [0.0334, 0.0240], [0.0346, 0.0172], [0.0362, 0.0155], [0.0366, 0.0135], [0.0360, 0.0118], [0.0340, 0.0114]], 40), 'rubber', { double: true });   // tapa de goma: es lo que se ve bajo el asiento
+    // medidas del apoyo, en las fotos de este furgón bajo el asiento del copiloto (± 3 mm): cono Ø94 en la chapa y Ø80 arriba; plato Ø77 a 23 mm de la chapa, con dos cantos rectos; agujero Ø39
+    MT(lathe([[0.0178, -0.012], [0.0300, -0.012], [0.0470, -0.004], [0.0475, 0.0060], [0.0468, 0.0120], [0.0452, 0.0190], [0.0428, 0.0260], [0.0396, 0.0315], [0.0350, 0.0342], [0.0204, 0.0342], [0.0192, 0.0300], [0.0190, 0.0160], [0.0150, 0.0135], [0.0126, 0.0135]], 44), 'gomaP', { double: true });
+    { const O = [[0.0196, 0.0290], [0.0198, 0.0352], [0.0208, 0.0382], [0.0224, 0.0394], [0.0240, 0.0390], [0.0256, 0.0374], [0, 0.0368], [0, 0.0352], [0.0258, 0.0356], [0.0210, 0.0340], [0.0196, 0.0290]], a0 = 0.32;                      // plato: tope de rebote (lámina 59)
+      MT(smooth(loft(O.map(([r, y]) => Array.from({ length: 60 }, (_, k) => { const t = k / 60 * Math.PI * 2, c = Math.abs(Math.cos(t - a0)), R = r || Math.min(0.0385, 0.0345 / Math.max(0.02, c)); return [R * Math.cos(t), y, s * R * Math.sin(t)]; })), false), 0.6), 'platoZ', { double: true }); }
+    for (const [x, z] of [[-0.055, -0.0285], [0.051, -0.0325], [-0.006, 0.0555]]) { MT(cylY(0.004, 0.030, 12), 'machined', { p: [x, 0.0105, s * z] }); MT(cylY(0.0098, 0.0016, 26), 'plated', { p: [x, 0.0150, s * z] }); MT(hexY(0.0080, 0.0066), 'plated', { p: [x, 0.0190, s * z] }); }   // las tres tuercas, con su golilla
+    // tapa de goma (41724-85000). En este furgón falta la del lado del copiloto; la del conductor no se ha visto
+    if (s < 0) MT(lathe([[0.0002, 0.0399], [0.0180, 0.0399], [0.0290, 0.0398], [0.0360, 0.0392], [0.0393, 0.0372], [0.0405, 0.0325], [0.0411, 0.0265], [0.0411, 0.0240], [0.0398, 0.0232]], 44), 'tapaN', { double: true });
     // vástago, tuerca, tope de goma, platillo de arriba y guardapolvo: siguen la inclinación del puntal
     const top = grp(root, T.toArray());
     const TP = (geo, kind, y = 0, o = {}) => A('susp_del', geo, kind, { parent: top, p: [0, y, 0], ...o });
-    TP(cylY(0.0160, 0.003, 20), 'steel', -0.0095); TP(hexY(0.0112, 0.011), 'machined', -0.0025); TP(cylY(0.0062, 0.026, 12), 'machined', 0.004);
+    TP(cylY(0.0100, 0.0230, 18), 'machined', 0.0010); TP(cylY(0.0122, 0.0022, 26), 'plated', 0.0142); TP(hexY(0.0094, 0.0070), 'plated', 0.0186); TP(cylY(0.0058, 0.0220, 16), 'plated', 0.0195);                                                      // tuerca del vástago, al fondo del agujero
     TP(lathe([[0.0105, -0.0125], [0.0300, -0.0130], [0.0335, -0.0175], [0.0345, -0.0500], [0.0450, -0.0530], [0.0485, -0.0560], [0.0485, -0.0640]], 32), 'steel', 0, { double: true });   // platillo de arriba del espiral
     const stopF = D('susp_del', lathe([[0.0105, -0.014], [0.0215, -0.014], [0.0215, -0.033], [0.0180, -0.0365], [0.0215, -0.040], [0.0205, -0.054], [0.0150, -0.0575], [0.0105, -0.0575]], 24), 'rubber', { parent: top, double: true });   // tope de goma
     TP(lathe([[0.0340, -0.0490], [0.0322, -0.0600], [0.0312, -0.1640]], 26), 'plastic', 0, { double: true, cut: 'xray' });   // guardapolvo
@@ -121,19 +124,19 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
     D('susp_del', cylY(0.0190, 0.014, 18), 'machined', { parent: top, p: [0, -0.315, 0] });   // pistón con sus válvulas (en corte)
     const coilL = T.distanceTo(S0) - ST.lo - ST.up, coil = D('susp_del', coilGeo(ST.r, coilL, ST.n, ST.wire), 'spring', {});
     // ——— bandeja de chapa: gira en su buje y en los bujes del tirante, que va apernado a ella (los dos se mueven como una pieza) ———
-    const armG = ctx.group('bandeja', root, PI.toArray(), EX.bandeja);
+    const armG = ctx.group('bandeja', root, PI.toArray(), EX.bandeja), rise = z => LIFT * (PT.B[2] - z) / (PT.B[2] - PT.PI[2]);      // rise: cuánto sube cada punto de la bandeja respecto del dibujo del manual; adentro va con el bastidor y afuera, con la rueda
     const Q = (part, geo, kind, p, o = {}) => A(part, geo, kind, { parent: armG, ex: null, p: p ? [p[0] - PI.x, p[1] - PI.y, s * p[2] - PI.z] : undefined, ...o });
     { const sec = [[0.166, 0.013, 0.053, 0.2345, 0.2615], [0.200, 0.007, 0.052, 0.2285, 0.2620], [0.260, -0.004, 0.051, 0.2215, 0.2570], [0.330, -0.018, 0.050, 0.2140, 0.2475], [0.400, -0.033, 0.048, 0.2070, 0.2370], [0.460, -0.046, 0.044, 0.2010, 0.2295], [0.500, -0.044, 0.038, 0.1985, 0.2275], [0.522, -0.034, 0.028, 0.2000, 0.2275]], t = 0.0035;
-      const G = loft(sec.map(([z, a, b, lo, hi]) => { const P = [[a, lo], [a, hi - 0.006], [a + 0.006, hi], [b - 0.006, hi], [b, hi - 0.006], [b, lo], [b - t, lo], [b - t, hi - 0.007], [b - 0.007, hi - t], [a + 0.007, hi - t], [a + t, hi - 0.007], [a + t, lo]]; return (s > 0 ? P : P.reverse()).map(([x, y]) => [x - PI.x, y - PI.y, s * z - PI.z]); }));
+      const G = loft(sec.map(([z, a, b, lo, hi]) => { const P = [[a, lo], [a, hi - 0.006], [a + 0.006, hi], [b - 0.006, hi], [b, hi - 0.006], [b, lo], [b - t, lo], [b - t, hi - 0.007], [b - 0.007, hi - t], [a + 0.007, hi - t], [a + t, hi - 0.007], [a + t, lo]]; return (s > 0 ? P : P.reverse()).map(([x, y]) => [x - PI.x, y + rise(z) - PI.y, s * z - PI.z]); }));
       A('bandeja', G, 'steel', { parent: armG, ex: null, double: true }); }
     Q('bandeja', cylX(0.0185, 0.046, 24), 'steel', PT.PI); Q('bandeja', cylX(0.0136, 0.053, 20), 'rubber', PT.PI);
     A('bandeja', cylX(0.0052, 0.100, 10), 'chrome', { p: [PI.x + 0.0005, PI.y, PI.z] }); for (const x of [0.0495, -0.0435]) A('bandeja', cylX(0.0088, 0.007, 6), 'chrome', { p: [PI.x + x, PI.y, PI.z] });
     Q('bandeja', lathe([[0.004, -0.0205], [0.0180, -0.0195], [0.0225, -0.0120], [0.0232, 0.0060], [0.0190, 0.0120], [0.0120, 0.0130]], 26), 'iron', PT.B);      // caja de la rótula
     Q('bandeja', lathe([[0.0225, 0.0100], [0.0235, 0.0140], [0.0170, 0.0200], [0.0105, 0.0215]], 22), 'rubber', PT.B);                                        // guardapolvo
     Q('bandeja', cylY(0.0095, 0.050, 14), 'machined', [PT.B[0], 0.243, PT.B[2]]);                                                                             // perno de la rótula
-    for (const p of [[0.021, 0.465], [-0.040, 0.489]]) Q('bandeja', rbox(0.030, 0.006, 0.030, 0.002), 'steel', [p[0], 0.2245, p[1]]);                                  // refuerzo bajo los pernos
+    for (const p of [[0.021, 0.465], [-0.040, 0.489]]) Q('bandeja', rbox(0.030, 0.006, 0.030, 0.002), 'steel', [p[0], 0.2245 + rise(p[1]), p[1]]);                                  // refuerzo bajo los pernos
     // tirante: punta de atrás aplastada con dos pernos sobre la bandeja; adelante, bujes de goma y platillos a cada lado del soporte
-    { const b1 = [0.021, 0.465], b2 = [-0.040, 0.489], y = 0.2335, dir = V(b1[0] - b2[0], 0, b1[1] - b2[1]).normalize(), yaw = -Math.atan2(dir.z * s, dir.x);
+    { const b1 = [0.021, 0.465], b2 = [-0.040, 0.489], y = 0.2335 + rise(0.477), dir = V(b1[0] - b2[0], 0, b1[1] - b2[1]).normalize(), yaw = -Math.atan2(dir.z * s, dir.x);
       Q('tirante', rbox(0.100, 0.008, 0.030, 0.003), 'steel', [(b1[0] + b2[0]) / 2 + 0.006, y, (b1[1] + b2[1]) / 2 - 0.002], { r: [0, yaw, 0] });
       for (const p of [b1, b2]) { Q('tirante', hexY(0.0095, 0.005), 'chrome', [p[0], y + 0.0065, p[1]]); Q('tirante', cylY(0.005, 0.032, 10), 'chrome', [p[0], y - 0.008, p[1]]); Q('tirante', hexY(0.0095, 0.009), 'chrome', [p[0], y - 0.0165, p[1]]); }
       const a0 = V(0.050, y + 0.001, s * 0.4545), e = TBk.clone().sub(a0).normalize(), a1 = a0.clone().lerp(TBk, 0.12), P = q => q.clone().sub(PI).toArray();
@@ -142,7 +145,7 @@ export function buildSuspension(ctx, { wheels, BR, DR, ground }) {
       for (const q of [-1, 1]) { A('tirante', lathe([[0.009, 0.003], [0.0205, 0.003], [0.0225, 0.010], [0.0195, 0.019], [0.009, 0.019]], 22).rotateX(Math.PI / 2 * q), 'rubber', { parent: bush }); A('tirante', lathe([[0.0085, 0.0205], [0.0190, 0.0205], [0.0235, 0.0160], [0.0245, 0.0165], [0.0195, 0.0225], [0.0085, 0.0225]], 22).rotateX(Math.PI / 2 * q), 'steel', { parent: bush, double: true }); }
       A('tirante', cylZ(0.0125, 0.011, 6), 'steel', { parent: bush, p: [0, 0, 0.029] }); }
     // ——— barra estabilizadora: su punta va a la bandeja con un perno largo, bujes y golillas ———
-    const armB = grp(root, at(PT.bar).toArray()), E0 = V(PT.L[0] - PT.bar[0], -0.0095, s * (PT.L[2] - PT.bar[2]));
+    const armB = grp(root, at(PT.bar).toArray()), E0 = V(PT.L[0] - PT.bar[0], PT.L[1] + 0.0315 - PT.bar[1], s * (PT.L[2] - PT.bar[2]));
     A('estabilizadora', tube([[0, 0, -s * 0.030], [0, 0, 0], [-0.020, -0.001, s * 0.020], [E0.x * 0.55, E0.y * 0.5, E0.z * 0.56], [E0.x + 0.009, E0.y, E0.z - s * 0.009]], 0.007, false, 30), 'bar', { parent: armB, ex: null });
     A('estabilizadora', cylY(0.0150, 0.007, 20), 'bar', { parent: armB, p: E0.toArray(), ex: null });
     const link = grp(root);

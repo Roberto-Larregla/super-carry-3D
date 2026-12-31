@@ -3,7 +3,7 @@
 // Orden y forma: láminas y fotos del manual. Recorrido, altura e inclinación: tres fotos de un furgón gemelo sin catalizador (±2 cm; el silenciador y
 // la cola, ±1); el catalizador va donde aquél lleva un silenciador chico. Gomas y protectores quedan donde los dejan los travesaños (aprox.).
 import * as THREE from 'three';
-import { TILT, ENG, PISO } from './geom.js';
+import { TILT, PITCH, ENG, PISO, engToWorld } from './geom.js';
 import { loft, smooth, fold, flank, plate, outward } from './frame3d.js';
 import { lathe, discX, poly, hull } from './engine3d.js';
 
@@ -13,20 +13,19 @@ const MUF = { a: [-1.960, 0.400, -0.292], b: [-2.326, 0.353, -0.308], r: 0.0765 
 
 export function buildExhaust(ctx, A, E) {
   const { V, rbox, cylX, cylY, cylZ, tube, helix } = ctx, O = [0, 0, 0];
-  const eng = q => { const c = Math.cos(TILT), s = Math.sin(TILT); return [ENG[0] + q[0], ENG[1] + q[1] * c - q[2] * s, ENG[2] + q[1] * s + q[2] * c]; };
   const pipe = (id, pts, r, seg, kind = 'steel', o = {}) => A(id, tube(pts, r, false, seg, 20), kind, o);
   const curve = pts => new THREE.CatmullRomCurve3(pts.map(p => V(...p)), false, 'catmullrom', 0.35);
   // marco con el eje x según d y el origen en p: lleva ahí una pieza hecha a lo largo de x
   const frame = (p, d) => { const x = V(...d).normalize(), z = V().crossVectors(x, V(0, 1, 0)).normalize(), y = V().crossVectors(z, x); return new THREE.Matrix4().makeBasis(x, y, z).setPosition(...p); };
 
   // ════════ TUBO DELANTERO: dos conductos hasta la brida, dentro de una camisa de dos mitades con tres cinturas (20.12) ════════
-  const a0 = eng(E.pts.collA.toArray()), b0 = eng(E.pts.collB.toArray()), mid = k => (a0[k] + b0[k]) / 2;
-  const C = [[mid(0) - 0.004, mid(1), mid(2)], [-0.590, 0.3445, -0.2425], [-0.660, 0.3315, -0.2215], [-0.750, 0.3090, -0.2000], [-0.830, 0.2965, -0.1985], [-0.890, 0.2970, -0.2200], [-0.9403, 0.3002, -0.2421]], MS = frame(SF, SD);
+  const a0 = engToWorld(E.pts.collA.toArray()), b0 = engToWorld(E.pts.collB.toArray()), mid = k => (a0[k] + b0[k]) / 2;
+  const C = [[mid(0) - 0.004, mid(1), mid(2)], [-0.6259, 0.3454, -0.2377], [-0.6883, 0.3301, -0.2177], [-0.7687, 0.3062, -0.1974], [-0.8407, 0.2939, -0.1970], [-0.8948, 0.2955, -0.2193], [-0.9403, 0.3002, -0.2421]], MS = frame(SF, SD);
   const H = [[0.0222, 0.0022], [0.0215, 0.0016], [0.0195, 0.0008], [0.0180, 0.0004], [0.0175, 0], [0.0165, 0], [0.0100, 0]];          // media separación de los dos tubos, hacia el lado y hacia arriba
   for (const s of [-1, 1]) pipe('mult_esc', C.map(([x, y, z], i) => [x, y - s * H[i][1], z + s * H[i][0]]), 0.0168, 64, 'iron');
   A('mult_esc', lathe([[0.0270, 0.0540], [0.0262, 0.0380], [0.0228, 0.0200], [0.0215, 0.0115], [0.0195, 0.0115], [0.0240, 0.0540]], 28).applyMatrix4(MS), 'iron');   // se juntan en uno justo antes de la brida
   // brida de tres espárragos, la misma forma que la del múltiple, con sus tuercas
-  { const F = E.A.collFlange, put = geo => geo.applyMatrix4(new THREE.Matrix4().makeRotationX(TILT)).translate(...ENG);
+  { const F = E.A.collFlange, put = geo => geo.applyMatrix4(new THREE.Matrix4().makeRotationZ(PITCH).multiply(new THREE.Matrix4().makeRotationX(TILT))).translate(...ENG);
     A('mult_esc', put(discX(poly(F.pts), 0.0014).translate(F.x - 0.0007, 0, 0)), 'dark'); A('mult_esc', put(discX(poly(F.pts), 0.0090).translate(F.x - 0.0060, 0, 0)), 'iron');
     for (const [z, y] of F.st) for (const [r, h, n, k, d] of [[0.0098, 0.0016, 20, 'steel', -0.0113], [0.0080, 0.0078, 6, 'chrome', -0.0160]]) A('mult_esc', put(cylX(r, h, n).translate(F.x + d, y, z)), k); }
   // camisa: contorno ovalado que sigue a los dos tubos
@@ -94,7 +93,7 @@ export function buildExhaust(ctx, A, E) {
 
   // ════════ PROTECTORES DE CALOR (93.5 a 93.8): cuatro chapas con nervios, atornilladas bajo el piso con aire por los dos lados ════════
   // Anchos y recortes: a escala de la lámina 93. El primero va pegado al piso; los otros pasan bajo los travesaños (foto de abajo de un furgón gemelo)
-  const HP = (geo, kind, p = O, o = {}) => A('protectores_calor', geo, kind, { p, ...o }), FY = PISO - 0.0025, YP = PISO - 0.0175, step = (u, c, e = 0.025) => Math.min(1, Math.max(0, (u - c) / e + 0.5));
+  const HP = (geo, kind, p = O, o = {}) => A('protectores_calor', geo, kind, { p, ...o }), FY = PISO - 0.0025, YP = PISO - 0.0130, step = (u, c, e = 0.025) => Math.min(1, Math.max(0, (u - c) / e + 0.5));
   // yf, yr: altura en el borde de adelante y en el de atrás; nerv(u, v): alto del estampado, con u a lo largo y v a lo ancho (0 a 1); lado(u): orillas [izquierda, derecha]; top: contra qué se atornilla
   const panel = (x0, x1, lado, yf, yr, nerv, screws, nx, nz, top = () => FY) => {
     const Y = (u, z) => { const [a, b] = lado(u); return yf + (yr - yf) * u + nerv(u, (z - a) / (b - a)); }, t = 0.0014;

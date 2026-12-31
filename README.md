@@ -43,8 +43,10 @@ Todo comparte un solo motor, una sola batería y una sola carga. Trae además el
 | `src/heatduct3d.js` | Ductos de la caja a las rejillas y al parabrisas, y toma de aire |
 | `src/heatersim.js` | Cálculo simple de la calefacción: temperatura de cada salida según los mandos |
 | `src/fuel3d.js` | Alimentación: estanque, filtro, bomba, líneas, cánister, carburador por dentro, pedal del acelerador y ahogador, con la bencina y el aire animados |
+| `src/filter3d.js` | Filtro de aire: caja, tapa, elemento y fuelle hasta el carburador |
 | `src/fuelsim.js` | Cálculo simple de la alimentación: mezcla, vacío, rpm y consumo según el pedal y el ahogador |
-| `src/drive3d.js` | Tren motriz: embrague, caja de 5 marchas con sus engranajes, sincronizadores y horquillas, cables de cambio, cardán, diferencial y palieres |
+| `src/drive3d.js` | Tren motriz: collarín, caja de 5 marchas con sus engranajes, sincronizadores y horquillas, cables de cambio, cardán, diferencial y palieres |
+| `src/clutch3d.js` | Embrague: prensa de lata con su diafragma, y disco con sus forros, remaches y gomas |
 | `src/axle3d.js` | Puente trasero: carcasa, portador, piñón y corona, satélites, palieres y sus rodamientos |
 | `src/shift3d.js` | Palanca de cambios con su base, mecanismo y fuelle |
 | `src/drivesim.js` | Dientes y relaciones de la caja y el diferencial, y un cálculo simple de motor, embrague y furgón para pasar los cambios |
@@ -53,8 +55,9 @@ Todo comparte un solo motor, una sola batería y una sola carga. Trae además el
 | `src/ele3d.js` | Eléctrico: chapa, caja de fusibles, destellador, bocina, radio, parlantes, antena, arneses, tablero y ampolletas, con la corriente animada |
 | `src/lights3d.js` | Luces del techo y de la patente |
 | `src/wiper3d.js` | Limpiaparabrisas: motor, biela, varillaje y ejes, que mueven las plumillas |
+| `src/fuse3d.js` | Caja de fusibles con sus 14 fusibles y su tapa |
 | `src/elecsim.js` | Batería, alternador, regulador, partida, consumos por fusible, destellador, encendido y radio |
-| `src/frame3d.js` | Bastidor: largueros, travesaños, torres y marco de la suspensión, según el plano del manual; las alturas de atrás, de fotos de un furgón gemelo |
+| `src/frame3d.js` | Bastidor: largueros, travesaños, torres, paso de rueda y marco de la suspensión, según el plano del manual; las alturas, de fotos de un furgón gemelo |
 | `src/floor3d.js` | Zona de carga: escalón con su tapa al motor, piso, cajas de rueda y tapa de la batería |
 | `src/spare3d.js` | Rueda de repuesto con su cuna, su gancho y su cable |
 | `src/tire3d.js` | Neumáticos |
@@ -63,6 +66,9 @@ Todo comparte un solo motor, una sola batería y una sola carga. Trae además el
 | `src/sussim.js` | Geometría de la dirección (34° / 28°, 4,1 m), la carrocería sobre sus ruedas (baches, lomos de toro, curvas), la carga que comparten Frenos y Transmisión y los neumáticos (capacidad según la presión, huella y desgaste) |
 | `src/motor.js` | Lo que comparten las simulaciones: torque, poleas de la correa y presión de aceite |
 | `src/engine3d.js` | Motor F10A completo, por dentro y por fuera, medido en los cortes del manual |
+| `src/head3d.js` | Culata: cuerpo con los huecos de las bujías, conductos, caras donde se toman los múltiples y apoyos del árbol de levas |
+| `src/block3d.js` | Costados del block: sellos de agua, nervios, tetones y asiento del filtro de aceite; pestaña y nervios del cárter |
+| `src/cover3d.js` | Tapa de válvulas, grapa de los cables de bujía y gancho para levantar el motor |
 | `src/geom.js` | Medidas que comparten las vistas y los esquemas: lugar del motor, cilindros, correas, columna de dirección, puntales, estanque y altura del piso de carga |
 | `src/viewer3d.js` | Visor 3D (three.js): vistas, cortes, despiece, colores y selección |
 | `src/main.js` | Interfaz: panel con Sistemas, Piezas, Sensores y Datos, hoja deslizable en el celular y controles del visor |

@@ -8,8 +8,9 @@
 // y sus pernos, la extensión y el piñón loco: láminas 32 a 34 del catálogo. Aproximado: el selector por dentro.
 import * as THREE from 'three';
 import { WB, RW, TILT, ENG } from './geom.js';
-import { gearShape, discX, lathe, poly } from './engine3d.js';
+import { BELL, gearShape, discX, lathe, poly } from './engine3d.js';
 import { loft, plate, smooth } from './frame3d.js';
+import { buildCover, buildDisc } from './clutch3d.js';
 import { buildShift, CLAMP } from './shift3d.js';
 import { AXLE, bevelGeo, buildAxle, forkGeo, jointAt } from './axle3d.js';
 import { DK, FINALR, PRIM, gearRatio, clutchLift, clutchCap, driveStep } from './drivesim.js';
@@ -40,14 +41,8 @@ export function buildDrive(ctx, { eng, E, relS }) {
   const XF = -0.3730;                                                       // cara del volante donde apoya el disco (Ø190 × 130)
   const clG = group('embrague', eng, [0, 0, 0], EXV.embrague);
   const clSpin = sub(clG); E.A.spin.push({ g: clSpin, k: 1 });
-  const Lx = pf => pf.map(([r, d]) => [r, XF - d / 1000]);                  // perfil [radio, mm detrás de la cara del volante]
-  K('embrague', lathe(Lx([[0.1235, 9.7], [0.1235, 12.7], [0.1070, 12.9], [0.1035, 15], [0.0985, 37], [0.0945, 43], [0.0700, 45], [0.0600, 41.5], [0.0560, 43], [0.0555, 40], [0.0600, 38.5], [0.0700, 42], [0.0930, 40.3], [0.0960, 36], [0.1005, 14.5], [0.1045, 9.7]]), 56), 'cast', { parent: clSpin, ...CASE });   // cubierta
-  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + 0.52; K('embrague', cylX(0.0062, 0.007, 6), 'chrome', { parent: clSpin, p: [XF - 0.0160, Math.cos(a) * 0.115, Math.sin(a) * 0.115], cut: 'tcase' }); }
-  const pp = sub(clSpin);                                                   // plato de presión
-  dyn(K('embrague', lathe(Lx([[0.0655, 9.0], [0.0960, 9.0], [0.0960, 20], [0.0905, 27.5], [0.0865, 27.5], [0.0830, 21], [0.0655, 19]]), 50), 'brushed', { parent: pp, cut: 'tcase', double: true, press: 'p_cl' }));
-  const dia = sub(clSpin, [XF - 0.0285, 0, 0]);                             // resorte de diafragma: anillo con dedos hacia el centro
-  dyn(K('embrague', bevelGeo([[0.0935, 0], [0.074, -0.0022], [0.0285, -0.0070]], 18, [1, 2], 0.0011).rotateZ(-Math.PI / 2), 'spring', { parent: dia, cut: 'tcase', double: true }));
-  for (const d of [27.6, 33.4]) K('embrague', new THREE.TorusGeometry(0.0745, 0.0013, 6, 48).rotateY(Math.PI / 2), 'steel', { parent: clSpin, p: [XF - d / 1000, 0, 0], cut: 'tcase' });   // alambres donde pivota
+  const pp = sub(clSpin), dia = sub(clSpin, [XF - 0.0285, 0, 0]);           // plato de presión y diafragma
+  buildCover(ctx, { K, dyn, X: XF, spin: clSpin, plate: pp, dia, CASE });
   // collarín (tope de desembrague) sobre la guía de la caja, y horquilla con su eje atravesado en la campana
   const RB0 = XF - 0.0358 - DK.gap - 0.0100;
   const rb = sub(clG, [RB0, 0, 0]);
@@ -62,16 +57,28 @@ export function buildDrive(ctx, { eng, E, relS }) {
     SEC.forEach((a, i) => { const b = SEC[(i + 1) % SEC.length], ex = b[0] - a[0], ey = b[1] - a[1], den = c * ey - q * ex; if (Math.abs(den) < 1e-9) return; const t = (a[0] * ey - a[1] * ex) / den, u = (a[0] * q - a[1] * c) / den; if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6) best = Math.max(best, t); }); return best; };
   const RS = TH.map(ray), SW = Math.atan2(0.0916, -0.1085), SR = Math.hypot(0.0916, 0.1085);                // rumbo y distancia del motor de partida
   const nose = (th, r) => { let a = th - SW; a = Math.atan2(Math.sin(a), Math.cos(a)); const h = SR * Math.sin(a); return Math.cos(a) > 0 && Math.abs(h) < r ? [SR * Math.cos(a) - Math.sqrt(r * r - h * h), SR * Math.cos(a) + Math.sqrt(r * r - h * h)] : null; };
-  const hull = (d, r0, k, grow = 0) => TH.map((th, i) => { const n = nose(th, d <= 75 ? 0.0410 : 0.0395); let r = r0 + (RS[i] - r0) * k + grow; if (n) r = d <= 75 ? (d >= 22 ? Math.max(r, n[1]) : r) : Math.min(r, n[0]); return [XC(d), Math.sin(th) * r, Math.cos(th) * r]; });
+  const hull = (d, r0, k, grow = 0) => TH.map((th, i) => { const n = nose(th, d <= 75 ? 0.0410 : 0.0380); let r = r0 + (RS[i] - r0) * k + grow; if (n) r = d <= 75 ? Math.max(r, n[1]) : Math.min(r, n[0]); return [XC(d), Math.sin(th) * r, Math.cos(th) * r]; });
   const cased = (rings, o = {}, caps = true) => G('caja', smooth(loft(rings, caps), 0.6), 'alu', { ...CASE, ...o });
-  const shell = (outer, t) => cased([...outer, ...outer.slice().reverse().map(q => q.map(([x, y, z]) => { const r = Math.hypot(y, z), f = (r - t) / r; return [x, y * f, z * f]; })), outer[0]], {}, false);   // pared con espesor
+  const shell = (outer, t) => cased([...outer, ...outer.slice().reverse().map(q => q.map(([x, y, z]) => { const r = Math.hypot(y, z), f = (r - (x > XC(90) && r < 0.106 ? 0.0036 : t)) / r; return [x, y * f, z * f]; })), outer[0]], {}, false);   // pared con espesor, más delgada en el hueco de la partida
   const rib = pts => new THREE.ExtrudeGeometry(poly(pts), { depth: 0.005, bevelEnabled: false }).translate(0, 0, -0.0025);
-  shell([[0, 0.1425, 0, 0.0015], [13, 0.1425, 0, 0.0015], [15, 0.1398, 0, 0], [22, 0.1395, 0, 0], [58, 0.1385, 0, 0], [74.9, 0.1370, 0, 0], [75.1, 0.1370, 0, 0], [84, 0.1355, 0.12, 0], [96, 0.1350, 0.38, 0], [108, 0.1350, 0.62, 0], [122, 0.1350, 0.84, 0], [138, 0.1350, 0.97, 0], [150, 0.1350, 1, 0]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0048);   // campana, con el hueco del motor de partida arriba a la izquierda
+  shell([[1, 0.1425, 0, 0.0015], [13, 0.1425, 0, 0.0015], [15, 0.1398, 0, 0], [22, 0.1395, 0, 0], [58, 0.1385, 0, 0], [74.9, 0.1370, 0, 0], [75.1, 0.1370, 0, 0], [84, 0.1355, 0.12, 0], [96, 0.1350, 0.38, 0], [108, 0.1350, 0.62, 0], [122, 0.1350, 0.84, 0], [138, 0.1350, 0.97, 0], [150, 0.1350, 1, 0]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0048);   // campana, con el hueco del motor de partida arriba a la izquierda
+  { // unión con el block (lámina 3): cañones de los dos pernos largos, que siguen hasta la pestaña de la partida, y las dos orejas de los espárragos
+    const inG = g => g.rotateX(TILT), at = (len, [y, z, r = BELL.boss]) => inG(cylX(r, len, 22).translate(XC(1 + len * 500), y, z)), S = (p, w = 0.0006) => inG(discX(p, w, 24).translate(XC(0.5), 0, 0));
+    for (const q of BELL.long) G('caja', at(0.0740, q), 'alu', CASE); for (const [y, z] of BELL.stud) G('caja', inG(discX(poly(Array.from({ length: 28 }, (_, k) => { const a = k / 28 * Math.PI * 2, p = z + BELL.boss * Math.cos(a), q = y + BELL.boss * Math.sin(a), f = Math.max(1, 0.1365 / Math.hypot(p, q)); return [p * f, q * f]; })), 0.0170).translate(XC(9.5), 0, 0)), 'alu', CASE);
+    // placa de arriba (3.18), con la ventana por donde asoma la partida: tapa el hueco entre el block y la campana
+    const arc = (a0, a1, n, r = BELL.r) => Array.from({ length: n + 1 }, (_, k) => { const a = a0 + (a1 - a0) * k / n; return [r * Math.cos(a), r * Math.sin(a)]; }), A0 = Math.asin(BELL.pan / BELL.r), A1 = Math.atan2(0.126, 0.0690), oreja = ([y, z, r = 0.0118], a0, a1) => Array.from({ length: 9 }, (_, k) => { const a = a0 + (a1 - a0) * k / 8; return [z + r * Math.cos(a), y + r * Math.sin(a)]; });
+    const der = [...arc(A0, -0.14, 4), ...oreja(BELL.stud[0], -0.9, 1.5), ...arc(0.05, A1, 10), ...oreja(BELL.long[0], -0.6, 1.9), [0.0300, 0.1800]], esp = L => L.slice().reverse().map(([z, y]) => [-z, y]);
+    const arriba = poly([...der, ...esp(der), [-0.0980, BELL.pan], [-0.1010, 0.0060], [-0.0570, 0.0590], [0.0570, 0.0590], [0.1010, 0.0060], [0.0980, BELL.pan]]);
+    arriba.holes.push(new THREE.Path([[-0.0590, 0.0730], [-0.0590, 0.1360], [-0.0220, 0.1700], [0.0220, 0.1700], [0.0590, 0.1360], [0.0590, 0.0730]].map(q => new THREE.Vector2(...q)))); G('caja', S(arriba), 'steel', CASE);
+    // placa de abajo (3.19): media luna con un nervio, tomada con dos tornillos; cierra la campana detrás del cárter
+    const yb = BELL.pan - 0.0006, B0 = Math.asin(yb / BELL.r); G('caja', S(poly([...arc(Math.PI - B0, Math.PI * 2 + B0, 34), [0.1130, yb], [0.1125, -0.0662], [-0.1090, -0.0662], [-0.1095, yb]])), 'steel', CASE);
+    { const n0 = Math.asin(-0.0730 / 0.1200), ro = arc(Math.PI - n0, Math.PI * 2 + n0, 26, 0.1235), ri = arc(Math.PI - n0, Math.PI * 2 + n0, 26, 0.1165).reverse(); G('caja', inG(discX(poly([...ro, ...ri]), 0.0024, 6).translate(XC(0) + 0.0014, 0, 0)), 'steel', CASE); }
+    for (const [y, z] of [[-0.114, 0.0790], [-0.0720, -0.1150]]) { G('caja', inG(cylX(0.0068, 0.0012, 16).translate(XC(0) + 0.0012, y, z)), 'zinc', { cut: 'tcase' }); G('caja', inG(cylX(0.0052, 0.0045, 6).translate(XC(0) + 0.0040, y, z)), 'chrome', { cut: 'tcase' }); } }
   shell([[150, 0, 1, 0], [329, 0, 1, 0]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0055);
   // pared con espesor hasta la unión con la extensión, y la extensión: una sola pieza que tapa la caja por atrás y sigue en la cola (33.14)
   shell([[329, 0, 1, 0.006], [343, 0, 1, 0.006]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0095); shell([[343, 0, 1, 0.0045], [351, 0, 1, 0.0045], [354, 0, 1, 0], [453, 0, 1, 0], [461, 0, 1, -0.0015], [467, 0, 1, -0.0075]].map(([d, r, k, g]) => hull(d, r, k, g)), 0.0055);
   { // la caja va en dos mitades, arriba y abajo, y el corte sigue por la campana (33.1): pestaña a cada costado, a la altura de los ejes, con sus pernos parados
-    const at = th => { let k = 0, e = 9; TH.forEach((t, i) => { const d = Math.abs(Math.atan2(Math.sin(t - th), Math.cos(t - th))); if (d < e) { e = d; k = i; } }); return k; }, ds = [0, 13, 15, 58, 84, 96, 108, 122, 138, 150, 200, 260, 329], RR = [[0, 0.1425, 0, 0.0015], [13, 0.1425, 0, 0.0015], [15, 0.1398, 0, 0], [58, 0.1385, 0, 0], [84, 0.1355, 0.12, 0], [96, 0.1350, 0.38, 0], [108, 0.1350, 0.62, 0], [122, 0.1350, 0.84, 0], [138, 0.1350, 0.97, 0], [150, 0.1350, 1, 0], [200, 0, 1, 0], [260, 0, 1, 0], [329, 0, 1, 0]];
+    const at = th => { let k = 0, e = 9; TH.forEach((t, i) => { const d = Math.abs(Math.atan2(Math.sin(t - th), Math.cos(t - th))); if (d < e) { e = d; k = i; } }); return k; }, ds = [1, 13, 15, 58, 84, 96, 108, 122, 138, 150, 200, 260, 329], RR = [[1, 0.1425, 0, 0.0015], [13, 0.1425, 0, 0.0015], [15, 0.1398, 0, 0], [58, 0.1385, 0, 0], [84, 0.1355, 0.12, 0], [96, 0.1350, 0.38, 0], [108, 0.1350, 0.62, 0], [122, 0.1350, 0.84, 0], [138, 0.1350, 0.97, 0], [150, 0.1350, 1, 0], [200, 0, 1, 0], [260, 0, 1, 0], [329, 0, 1, 0]];
     for (const [s, B] of [[1, [32, 195, 259]], [-1, [20, 189, 255]]]) {
       const w = RR.map(q => { const p = hull(...q)[at(s > 0 ? 0 : Math.PI)]; return Math.abs(p[2]); }), wAt = d => { for (let i = 1; i < ds.length; i++) if (d <= ds[i]) return w[i - 1] + (w[i] - w[i - 1]) * (d - ds[i - 1]) / (ds[i] - ds[i - 1]); return w[w.length - 1]; };
       const lip = (g, y) => G('caja', plate([...ds.map((d, i) => [XC(d), s * (w[i] + g)]), ...ds.slice().reverse().map((d, i) => [XC(d), s * (w[ds.length - 1 - i] - 0.0035)])], -y, y), g > 0.0092 ? 'dark' : 'alu', { cut: 'tcase', double: true });
@@ -122,13 +129,9 @@ export function buildDrive(ctx, { eng, E, relS }) {
   K('caja_primario', discX(gearShape(0.0112, 18, 0.0013), 0.030, 6), 'bar', { parent: gIn, p: [XC(58), 0, 0], press: 'p_in' });   // estrías del disco
   K('caja_primario', spur(rIn, DK.prim[0], W, 0.0125), 'bar', { parent: gIn, p: [X.in, 0, 0], press: 'p_in' });
   K('caja_primario', dog(1), 'bar', { parent: gIn, p: [X.hi + 0.0192, 0, 0], press: 'p_in' });
-  // disco de embrague: forros, alma de acero, cubo estriado y 4 amortiguadores de goma (manual)
+  // disco de embrague
   const disc = sub(gIn);
-  for (const d of [1.9, 6.9]) dyn(K('emb_disco', lathe([[0.065, XF - d / 1000 + 0.0017], [0.095, XF - d / 1000 + 0.0017], [0.095, XF - d / 1000 - 0.0017], [0.065, XF - d / 1000 - 0.0017]], 52), 'copper', { parent: disc, press: 'p_cl' }));
-  dyn(K('emb_disco', lathe([[0.0210, XF - 0.0038], [0.0930, XF - 0.0038], [0.0930, XF - 0.0050], [0.0210, XF - 0.0050]], 48), 'steel', { parent: disc, press: 'p_cl' }));
-  for (const d of [0.4, 8.6]) dyn(K('emb_disco', lathe([[0.0235, XF - d / 1000 + 0.0006], [0.0520, XF - d / 1000 + 0.0006], [0.0520, XF - d / 1000 - 0.0006], [0.0235, XF - d / 1000 - 0.0006]], 44), 'steel', { parent: disc, press: 'p_cl' }));
-  dyn(K('emb_disco', discX(gearShape(0.0235, 18, 0.0008, 0.0113), 0.022, 8), 'machined', { parent: disc, p: [XF - 0.0100, 0, 0], press: 'p_cl' }));
-  for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.6; dyn(K('emb_disco', cylX(0.0092, 0.0125, 16), 'rubber', { parent: disc, p: [XF - 0.0045, Math.cos(a) * 0.0385, Math.sin(a) * 0.0385] })); }
+  buildDisc(ctx, { K, dyn, X: XF, disc });
   // contraeje (tren fijo): siempre engranado con el eje de entrada
   const RM = 0.0457, RC = RM * DK.pair.R[0] / DK.pair.R[1], RI = RM * DK.idler / DK.pair.R[1];                     // marcha atrás: radios según los dientes
   const CX = [[X.in, rCd, DK.prim[1]], [X.g3, pr(...DK.pair[3])[0], 31], [X.g2, pr(...DK.pair[2])[0], 25], [X.g1, pr(...DK.pair[1])[0], 15], [X.gR, RC, 18], [X.g5, pr(...DK.pair[5])[0], 44]];
@@ -196,8 +199,8 @@ export function buildDrive(ctx, { eng, E, relS }) {
   // ════════ PALANCA Y SUS DOS CABLES (cabina: shift3d.js) ════════
   const SHIFT = buildShift(ctx, EXV.palanca);
   // las fundas corren hacia atrás, cruzan la tapa central por la abrazadera del lomo y bajan por la derecha del motor hasta el costado de la caja (del lomo a la caja, recorrido supuesto)
-  const FUNDA = [[[-0.3056, 0.6943, 0.0263], [-0.4004, 0.6582, 0.0876], [-0.4987, 0.6047, 0.1253], [-0.5920, 0.5333, 0.1417], [-0.6939, 0.4727, 0.1413]],
-    [[-0.2966, 0.7033, -0.0146], [-0.3862, 0.6539, 0.0068], [-0.4463, 0.5793, 0.0470], [-0.5268, 0.5316, 0.0902], [-0.6279, 0.5107, 0.1005], [-0.7315, 0.5078, 0.0960]]];
+  const FUNDA = [[[-0.2220, 0.7279, 0.0097], [-0.2578, 0.7156, 0.0168], [-0.2940, 0.7044, 0.0276], [-0.3375, 0.7024, 0.0280], [-0.3779, 0.6961, 0.0319], [-0.4073, 0.6740, 0.0540], [-0.4454, 0.6571, 0.0709], [-0.4960, 0.6534, 0.0720], [-0.5366, 0.6293, 0.0731], [-0.5659, 0.6011, 0.0869], [-0.5952, 0.5718, 0.0961], [-0.6215, 0.5455, 0.1185], [-0.6466, 0.5201, 0.1447], [-0.6700, 0.5048, 0.1469], [-0.6936, 0.4899, 0.1486], [-0.7176, 0.4755, 0.1499], [-0.7421, 0.4620, 0.1507], [-0.7672, 0.4494, 0.1513], [-0.7928, 0.4382, 0.1515], [-0.8191, 0.4285, 0.1515]],
+    [[-0.2227, 0.7278, -0.0154], [-0.2588, 0.7155, -0.0069], [-0.2949, 0.7043, 0.0037], [-0.3380, 0.7022, 0.0041], [-0.3741, 0.6888, 0.0120], [-0.4002, 0.6639, 0.0361], [-0.4367, 0.6453, 0.0545], [-0.4815, 0.6305, 0.0560], [-0.5190, 0.6001, 0.0560], [-0.5534, 0.5696, 0.0593], [-0.5808, 0.5447, 0.0793], [-0.6180, 0.5351, 0.0888], [-0.6546, 0.5225, 0.0943], [-0.6822, 0.5196, 0.0978], [-0.7101, 0.5187, 0.1003], [-0.7380, 0.5193, 0.1019], [-0.7659, 0.5212, 0.1027], [-0.7938, 0.5238, 0.1030], [-0.8217, 0.5268, 0.1028], [-0.8495, 0.5297, 0.1024]]];
   [BS, BQ].forEach((b, k) => { const w = gb.localToWorld(b.clone().add(V(0.017, 0, 0)));
     add('palanca', tube([SHIFT.ends[k], SHIFT.ends[k].clone().add(V(-0.030, 0, 0)), CLAMP[k], ...FUNDA[k], w], 0.0048, false, 150), 'dark', { ex: EXV.palanca }); });
 

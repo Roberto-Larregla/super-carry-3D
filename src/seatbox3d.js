@@ -27,14 +27,14 @@ export function buildSeatBox(ctx, I) {
 
   // ════════ FRENTE Y ORILLA DE ADELANTE: una chapa que sube del piso, se mete hacia atrás y termina en un canal junto a la abertura ════════
   const sec = (z, inner) => {
-    const a = Math.abs(z), X = soft(FRONT, a, 0.012), Y = deckY(0.03, z), w = t => lerp(X, LOW, t), g = 1 - S((a - 0.330) / 0.060), n = z < 0 ? 0.0115 * S(1 - Math.abs(z + 0.158) / 0.040) : 0, m = 1 - 0.44 * S(1 - Math.abs(a - 0.4225) / 0.034), y = x => deckY(x, z);   // n: muesca junto a la tapa del radiador; m: la que rodea el perno de adelante del puntal
+    const a = Math.abs(z), X = soft(FRONT, a, 0.012), Y = deckY(0.03, z), w = t => lerp(X, LOW, t), g = 1 - S((a - 0.330) / 0.060), n = z < 0 ? 0.0115 * S(1 - Math.abs(z + 0.158) / 0.040) : 0.0045 * S((z - 0.2040) / 0.005) * S((0.2430 - z) / 0.005), m = 1 - 0.44 * S(1 - Math.abs(a - 0.4225) / 0.034), y = x => deckY(x, z);   // n: muescas de la orilla, una a cada lado: la de la izquierda deja lugar a la tapa del radiador; m: la que rodea el perno de adelante del puntal
     const low = inner ? [[0.1270, 0.4586], [0.1160, 0.4600], [LOW, 0.5850], [w(0.74), 0.6200], [w(0.42), 0.6480]] : [[0.1172, 0.6345], [0.1090, 0.6390], [w(0.72), 0.6440], [w(0.54), 0.6510], [w(0.32), 0.6610]];
     const top = [[w(inner ? 0.12 : 0.10), Y - (inner ? 0.0300 : 0.0270)], [X, Y - 0.0140], [X - 0.0055, Y - 0.0045], [X - 0.0150, Y - 0.0004], [X - 0.0230, y(X - 0.0230)]];
-    const G = [[0.0300, -0.0022], [0.0245, -0.0055], [0.0190, -0.0048], [0.0140, -0.0010], [0.0112, 0], [0.0090, -0.0016], [0.0076, -0.0060], [0.0078, -0.0120 + 0.0065 * S((a - 0.165) / 0.035)]], F = [[0.0300, 0], [0.0245, 0], [0.0190, 0], [0.0140, 0], [0.0095, 0], [0.0060, 0], [0.0035, 0], [0.0030, -0.0030]];
+    const G = [[0.0300, -0.0022], [0.0235, -0.0055], [0.0165, -0.0048], [0.0100, -0.0010], [0.0056, 0], [0.0032, -0.0016], [0.0016, -0.0060], [0.0018, -0.0120 + 0.0065 * S((a - 0.165) / 0.035)]], F = [[0.0300, 0], [0.0245, 0], [0.0190, 0], [0.0140, 0], [0.0095, 0], [0.0060, 0], [0.0035, 0], [0.0030, -0.0030]];
     const rim = G.map(([x, d], i) => { const u = lerp(0.0300 - (0.0300 - F[i][0]) * m, x + n * tab([[0, 0], [7, 1]], i), g); return [u, y(u) + lerp(F[i][1], d, g)]; });
     return [...low, ...top, ...rim].map(([x, q]) => [x, q, z]);
   };
-  const M = new Soup(), ZI = [0, 0.060, 0.100, 0.115, 0.125, 0.135, 0.145, 0.155, 0.165, 0.175, 0.190, 0.210, 0.235, 0.260, 0.290, 0.320, 0.345, 0.370, 0.392], ZO = [0.392, 0.401, 0.411, 0.4225, 0.434, 0.445, 0.460, 0.485, 0.510, 0.540, 0.570, 0.600, 0.6286];
+  const M = new Soup(), ZI = [0, 0.060, 0.100, 0.115, 0.125, 0.135, 0.145, 0.155, 0.165, 0.175, 0.190, 0.203, 0.207, 0.211, 0.223, 0.236, 0.240, 0.244, 0.260, 0.290, 0.320, 0.345, 0.370, 0.392], ZO = [0.392, 0.401, 0.411, 0.4225, 0.434, 0.445, 0.460, 0.485, 0.510, 0.540, 0.570, 0.600, 0.6286];
   M.grid([...ZI.slice(1).reverse().map(z => -z), ...ZI].map(z => sec(z, true)));
   for (const s of [1, -1]) M.grid((s > 0 ? ZO : ZO.slice().reverse()).map(z => sec(s * z, false)));
 
@@ -46,24 +46,27 @@ export function buildSeatBox(ctx, I) {
   { const L = back.map(p => map(...p, 0)), D = inset([...back, [0.10, -0.60], [0.10, 0.60]], 0).slice(0, back.length); void D;                       // canto doblado hacia abajo alrededor de la abertura
     const c = [-0.20, 0]; const down = (k, d) => back.map(([x, z]) => { const v = [c[0] - x, -z], n = Math.hypot(...v); return map(x + v[0] / n * k, z + v[1] / n * k, d); }); M.grid([L, down(0.0024, -0.0010), down(0.0040, -0.0045), down(0.0042, -0.0120)]); }
   P(M.geo(0.75));
+  P(cylY(0.0036, 0.0004, 16), 'dark', [0.0110, deckY(0.0110, 0.2680) - 0.0012, 0.2680]);                                                    // agujero de la orilla de adelante, lado del copiloto
   for (const s of [1, -1]) P(cylY(0.0040, 0.0004, 14), 'dark', [-0.4870, DECK + 0.0012, s * 0.0600]);                                     // agujeros chicos de atrás
 
-  // ════════ ENGANCHES DE LOS ASIENTOS, al frente de la caja: dos orejas con su traba; de ahí los toma el fierro de cada asiento ════════
+  // ════════ GUÍAS DE LOS ASIENTOS, al frente de la caja: pieza de plástico negro con un perno al medio y un cacho a cada lado, que guía el fierro del asiento al bajarlo (fotos de este furgón) ════════
   for (const s of [1, -1]) {
-    const zc = s * 0.3290, x0 = z => boxFront(0.690, z) - 0.0100, tabP = [[x0(zc), 0.7030], [0.0660, 0.7165], [0.0700, 0.7300], [0.0790, 0.7300], [0.0850, 0.7120], [0.0850, 0.6880], [0.0770, 0.6700], [0.0640, 0.6660], [x0(zc) + 0.0060, 0.6720]];
-    for (const q of [-1, 1]) P(flank(fillet(tabP, 0.004), zc + q * 0.0250 - 0.0012, zc + q * 0.0250 + 0.0012), 'dark');
-    P(rbox(0.0024, 0.0280, 0.0520, 0.0008), 'dark', [0.0846, 0.6980, zc]); P(cylZ(0.0036, 0.0580, 12), 'steel', [0.0740, 0.7240, zc]); P(cylZ(0.0050, 0.0500, 12), 'dark', [0.0700, 0.6740, zc]);
-    P(rbox(0.0024, 0.0400, 0.0560, 0.0008), 'dark', [boxFront(0.678, zc) + 0.0030, 0.6780, zc], { r: [0, 0, 0.42] }); for (const q of [-1, 1]) P(cylX(0.0060, 0.0040, 6), 'chrome', [boxFront(0.678, zc) + 0.0056, 0.6790, zc + q * 0.0130], { r: [0, 0, 0.42] });
+    const zc = s * 0.3290, x0 = boxFront(0.686, zc), Q = (geo, kind, a, b, c, r = 0) => P(geo, kind, [x0 + a, b, zc + c], { r: [0, 0, 0.42 + r] });
+    Q(rbox(0.0110, 0.0330, 0.0640, 0.0024), 'dark', 0.0055, 0.6800, 0); Q(rbox(0.0060, 0.0120, 0.0300, 0.0016), 'dark', 0.0118, 0.6660, 0); Q(cylX(0.0062, 0.0024, 24), 'plated', 0.0122, 0.6815, 0); Q(cylX(0.0048, 0.0036, 6), 'plated', 0.0138, 0.6818, 0);
+    for (const q of [-1, 1]) { Q(rbox(0.0130, 0.0480, 0.0105, 0.0026), 'dark', 0.0045, 0.6900, q * 0.0300);
+      const L = [[0.0010, 0.7090, 0.0048], [-0.0010, 0.7150, 0.0043], [-0.0050, 0.7215, 0.0034], [-0.0105, 0.7265, 0.0022], [-0.0150, 0.7290, 0.0010]]; P(smooth(loft(L.map(([a, y, r]) => Array.from({ length: 12 }, (_, k) => { const t = k / 6 * Math.PI; return [x0 + a + r * Math.cos(t) * 0.8, y + r * Math.cos(t) * 0.3, zc + q * 0.0300 + r * Math.sin(t)]; })), true), 0.8), 'dark'); }
   }
 }
 
 // ════════ TAPA CENTRAL: plancha entre los dos asientos, con el lomo por donde bajan los cables de cambio ════════
-const CZ0 = -0.112, CZ1 = 0.100, CLAMPZ = -0.006;
+const CZ0 = -0.112, CZ1 = 0.117, CLAMPZ = -0.006;                                    // el borde del copiloto, de tres fotos de este furgón (± 3 mm)
 export function deckCap({ cylY, rbox }) {
   const { x0, x1, x2, x3, z0, z1, h } = HUMP, rect = (a, b, c, d) => [[a, c], [a, d], [b, d], [b, c]], lvl = (Q, y) => Q.map(([x, z]) => [x, y, z]), foot = fillet(rect(x0, x3, z0, z1), 0.018, 5), top = fillet(rect(x1, x2, z0 + 0.007, z1 - 0.007), 0.012, 5), a = Math.atan2(h, x0 - x1), P = [];
   P.push([plate(fillet(rect(0.0800, -0.4450, CZ0, CZ1), [0, 0, 0.012, 0.012]), DECK + 0.0004, CAP, [fillet(rect(x0 - 0.006, x3 + 0.004, z0 + 0.004, z1 - 0.004), 0.015, 5)]), 'floorp', [0, 0, 0]]);
   P.push([smooth(loft([lvl(foot, CAP), lvl(top, CAP + h)], false), 0.5), 'floorp', [0, 0, 0], { double: true }], [plate(top, CAP + h - 0.002, CAP + h, []), 'floorp', [0, 0, 0]]);
   P.push([flank(fold([[0.1092, DECK - 0.0540], [0.1060, DECK - 0.0300], [0.1032, DECK - 0.0140], [0.0985, DECK - 0.0030], [0.0900, DECK + 0.0018], [0.0790, CAP]], 0.0022), CZ0, CZ1), 'floorp', [0, 0, 0]]);   // adelante dobla sobre el canto de la caja
+  for (const z of [CZ0, CZ1]) { const s = z > 0 ? 1 : -1; P.push([rbox(0.4700, 0.0120, 0.0018, 0.0006), 'floorp', [-0.1900, CAP - 0.0060, z - s * 0.0009]]); }                                   // orillas dobladas hacia abajo
+  for (const [x, z] of [[-0.4316, CZ0 + 0.0105], [-0.4316, CZ1 - 0.0105]]) P.push([cylY(0.0115, 0.0014, 26), 'plated', [x, CAP + 0.0007, z]], [cylY(0.0062, 0.0056, 6), 'plated', [x, CAP + 0.0042, z]]);       // pernos con golilla ancha
   for (const [x, z] of [[-0.419, -0.038], [-0.419, 0.043]]) P.push([cylY(0.0072, 0.0014, 16), 'bar', [x, CAP + 0.0007, z]], [cylY(0.0056, 0.0045, 6), 'chrome', [x, CAP + 0.0036, z]]);
   P.push([cylY(0.0150, 0.0036, 24), 'rubber', [-0.300, CAP + h + 0.0018, 0.020]]);                                                // tapón redondo
   // abrazadera de los dos cables sobre la cara inclinada: dos chapas con sus tornillos

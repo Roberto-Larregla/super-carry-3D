@@ -4,8 +4,8 @@
 // carga a 1.000–1.100 rpm del alternador, 40 A a 5.000 rpm, tensión ajustada 14,4–15,0 V a 25 °C y polea de 65 mm;
 // motor de partida de 0,6 kW (0,8 kW según versión), piñón de 8 dientes, interruptor magnético que opera con 8 V como
 // máximo; bobina de ≈ 3,4 Ω de primario; punto de 8° antes del PMS a 900 rpm; faros de 60/50 W, señal de giro de 21 W,
-// gálibo de 5 W; caja de 9 o 10 fusibles (los de faros, cola y bocina con corriente permanente; radio en ACC; encendido,
-// calefacción, limpiaparabrisas, intermitentes y retroceso en IG); limpiaparabrisas de 48–60 y 65–79 ciclos por minuto.
+// gálibo de 5 W; fusibles con corriente permanente (faros, cola, bocina), en ACC (radio) y en IG (encendido, calefacción,
+// limpiaparabrisas, intermitentes y retroceso); limpiaparabrisas de 48–60 y 65–79 ciclos por minuto.
 // Lo que el manual no trae (capacidad de la batería de este furgón, resistencias internas, consumos de los motores
 // eléctricos, curva de avance, destellos por minuto, consumo de la radio con música) son valores típicos.
 // Es el sistema eléctrico del único motor del modelo: lee las rpm, la carga, la temperatura del agua, la correa y el
@@ -27,17 +27,23 @@ export const EK = {
   base: 8,                           // ° antes del PMS a 900 rpm (manual)
 };
 
-// fusibles (manual 20-7, circuito de 9 o 10 fusibles; el desempañador trasero es según versión)
+// fusibles: los 14 de la caja de este furgón, con lo que dice su tapa (fotos). Los siete primeros son la columna izquierda, de arriba hacia abajo, y los
+// otros siete, la derecha. De dónde toma la corriente cada uno es del manual (20-7), que describe cajas de 9 y de 10
 export const FUSES = [
+  { id: 'colaI', name: 'Posición y cola, izquierda', A: 5, feed: 'bat' },
+  { id: 'colaD', name: 'Posición y cola, derecha', A: 5, feed: 'bat' },
+  { id: 'patente', name: 'Luz de patente', A: 5, feed: 'bat' },
+  { id: 'bocina', name: 'Luz interior y bocina', A: 10, feed: 'bat' },
+  { id: 'freno', name: 'Luces de freno', A: 10, feed: 'bat' },
   { id: 'faroI', name: 'Faro izquierdo', A: 10, feed: 'bat' },
   { id: 'faroD', name: 'Faro derecho', A: 10, feed: 'bat' },
-  { id: 'cola', name: 'Posición, cola, patente, freno e interior', A: 10, feed: 'bat' },
-  { id: 'bocina', name: 'Bocina y balizas', A: 15, feed: 'bat' },
   { id: 'radio', name: 'Radio y encendedor', A: 15, feed: 'acc' },
-  { id: 'ign', name: 'Bobina, solenoide del carburador y bomba de bencina', A: 15, feed: 'ig' },
-  { id: 'calef', name: 'Ventilador de la calefacción', A: 15, feed: 'ig' },
+  { id: 'baliza', name: 'Balizas', A: 10, feed: 'bat' },
+  { id: 'giro', name: 'Intermitentes y luces de retroceso', A: 10, feed: 'ig' },
   { id: 'limpia', name: 'Limpiaparabrisas y lavador', A: 15, feed: 'ig' },
-  { id: 'giro', name: 'Intermitentes y luz de retroceso', A: 10, feed: 'ig' },
+  { id: 'luneta', name: 'Desempañador trasero', A: 15, feed: 'ig' },
+  { id: 'calef', name: 'Ventilador de la calefacción', A: 15, feed: 'ig' },
+  { id: 'ign', name: 'Bobina y tablero; también la bomba de bencina y el solenoide del carburador', A: 15, feed: 'ig' },
 ];
 export const FEEDNAME = { bat: 'Permanente', acc: 'ACC', ig: 'Contacto (IG)' };
 
@@ -105,21 +111,22 @@ function loadList(st, inp, flashOn) {
   const add = (id, name, fuse, kind, x) => { if (x > 0) L.push({ id, name, fuse, kind, x }); };
   // luces (corriente permanente, con el interruptor de luces)
   if (st.lights !== 'off') {
-    add('pos', 'Posición, cola y patente', 'cola', 'lamp', 2 * LAMPW.pos + 2 * LAMPW.tail + 2 * LAMPW.plate);
-    add('dash', 'Iluminación del tablero (LED)', 'cola', 'const', LAMPW.dash / 13.2);
+    for (const [k, n] of [['I', 'izquierda'], ['D', 'derecha']]) add('pos' + k, 'Posición y cola, ' + n, 'cola' + k, 'lamp', LAMPW.pos + LAMPW.tail);
+    add('placa', 'Luces de patente', 'patente', 'lamp', 2 * LAMPW.plate);
+    add('dash', 'Iluminación del tablero (LED)', 'colaI', 'const', LAMPW.dash / 13.2);   // de qué fusible sale es supuesto
   }
   if (st.lights === 'baja' || st.lights === 'alta') {
     const w = st.lights === 'alta' ? LAMPW.headHi : LAMPW.headLo;
     add('faroI', 'Faro izquierdo', 'faroI', 'lamp', w); add('faroD', 'Faro derecho', 'faroD', 'lamp', w);
     if (st.lights === 'alta' && on) add('pilotHi', 'Testigo de luz alta', 'faroI', 'lamp', 1.4);
   }
-  if (inp.brake) add('stop', 'Luces de freno', 'cola', 'lamp', 2 * LAMPW.stop);
-  if (st.inner) add('inner', 'Luces interiores', 'cola', 'lamp', 2 * LAMPW.inner);
+  if (inp.brake) add('stop', 'Luces de freno', 'freno', 'lamp', 2 * LAMPW.stop);
+  if (st.inner) add('inner', 'Luces interiores', 'bocina', 'lamp', 2 * LAMPW.inner);
   if (st.horn) add('horn', 'Bocina', 'bocina', 'motor', 3.5);
   // intermitentes y balizas: ampolletas de cada lado (adelante, atrás, costado y testigo del tablero)
   const sideW = s => LAMPW.turn + (f === 'ampolleta' && s < 0 ? 0 : LAMPW.turn) + LAMPW.side + LAMPW.pilot;
   const turnL = st.hazard || (on && st.turn < 0), turnR = st.hazard || (on && st.turn > 0);
-  if (flashOn && (turnL || turnR)) add('turn', st.hazard ? 'Balizas' : 'Intermitentes', st.hazard ? 'bocina' : 'giro', 'lamp', (turnL ? sideW(-1) : 0) + (turnR ? sideW(1) : 0));
+  if (flashOn && (turnL || turnR)) add('turn', st.hazard ? 'Balizas' : 'Intermitentes', st.hazard ? 'baliza' : 'giro', 'lamp', (turnL ? sideW(-1) : 0) + (turnR ? sideW(1) : 0));
   // ACC: radio y encendedor
   if (acc && st.radio.on) add('radio', 'Radio Sony', 'radio', 'const', 0.9 + 2.6 * st.radio.vol ** 2);
   else add('radioMem', 'Radio (memoria)', 'radio', 'const', 0.005);

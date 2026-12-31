@@ -43,7 +43,7 @@ export function qualityNeeds(host, { onPick } = {}) {
   }).sort((a, b) => b.gain.length - a.gain.length);
   const ol = h('ol', { class: 'qneeds' }, items.map(nd => h('li', {},
     h('p', {}, h('b', {}, nd.label)),
-    h('p', { class: 'muted' }, `Mejora ${nd.gain.length} pieza${nd.gain.length === 1 ? '' : 's'} que hoy son aproximadas o estimadas:`),
+    h('p', { class: 'muted' }, nd.gain.length ? `Mejora ${nd.gain.length} ${nd.gain.length === 1 ? 'pieza que hoy es aproximada o estimada' : 'piezas que hoy son aproximadas o estimadas'}:` : 'Confirma lo que ya está medido.'),
     h('div', { class: 'qparts' }, nd.gain.map(id => h('button', { type: 'button', class: 'qpart', 'data-qpart': id, style: `--q:${QLEV[qualOf(id)[0]].color}` }, nameOf(id)))))));
   ol.addEventListener('click', e => { const b = e.target.closest('[data-qpart]'); if (b && onPick) onPick(b.dataset.qpart); });
   host.append(ol);

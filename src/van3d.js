@@ -1,7 +1,7 @@
 // Furgón SK410 (Chile): volante a la izquierda (−z), furgón ciego (sin vidrios en los costados de carga; portalón con vidrio).
 // Un solo modelo: el motor F10A completo va montado bajo los asientos.
 import * as THREE from 'three';
-import { WB, TF, TR, RW, TILT, ENG, COLUMN, sideRun, SIDE_GROM, boxRun, TRUNK, trunkRun, tailRun } from './geom.js';
+import { WB, TF, TR, RW, TILT, PITCH, ENG, COLUMN, sideRun, SIDE_GROM, boxRun, TRUNK, trunkRun, tailRun } from './geom.js';
 import { buildEngine } from './engine3d.js';
 import { buildBody, buildWheel, halfW, onSide } from './body3d.js';
 import { PARTS } from './data.js';
@@ -13,12 +13,12 @@ import { buildFuel } from './fuel3d.js';
 import { buildDrive, RELEASE } from './drive3d.js';
 import { buildElectric } from './ele3d.js';
 import { buildSuspension } from './sus3d.js';
-import { railAt, plate, across, flank, fold, loft, outward, smooth } from './frame3d.js';
+import { railAt, TOP, plate, across, flank, fold, loft, outward, smooth, vaultY } from './frame3d.js';
 import { lathe } from './engine3d.js';
 import { DECK, fillet } from './shift3d.js';
 import { boxFront, buildConsole, buildSeatBox, deckCap } from './seatbox3d.js';
 import { buildFloor, STEP } from './floor3d.js';
-import { buildMounts } from './mounts3d.js';
+import { buildMounts, LEG } from './mounts3d.js';
 import { buildSpare } from './spare3d.js';
 import { FRAME, SLIDE_D, buildInner, inset, onSideIn, roll, sheet } from './inner3d.js';
 import { buildDoors } from './doors3d.js';
@@ -72,11 +72,11 @@ export function buildVan(ctx) {
   const round = (x, z, r, n = 18) => Array.from({ length: n }, (_, k) => [x + r * Math.cos(k / n * 2 * Math.PI), z + r * Math.sin(k / n * 2 * Math.PI)]);   // agujero por donde baja el eje de la dirección
   // pasadas del piso, con su goma: agua de la calefacción (2; sus gomas van con los tubos), piola del embrague, piola del ahogador, cañerías de freno, velocímetro y vacío
   const FHOLE = [[0.5725, 0.0775, 0.0117], [0.5725, 0.0095, 0.0117], [0.5960, -0.4960, 0.0110], [0.5920, -0.5250, 0.0085], [0.6000, -0.0392, 0.0112], [0.571, -0.3000, 0.0105], [0.566, -0.3500, 0.0112]], SH = [0.4440, -0.2890];
-  for (const [x, z, r] of FHOLE.slice(2)) I(new THREE.TorusGeometry(r, 0.0032, 8, 24).rotateX(Math.PI / 2), 'rubber', [x, 0.4585, z]);
-  I(plate(mirror([[0.61, 0.63], [0.280, 0.63], [0.290, 0.398], [0.122, 0.398]]), 0.446, 0.458, [round(...SH, 0.0435, 30), ...FHOLE.map(h => round(...h))]), 'floorp', [0, 0, 0]);         // piso de la cabina: se angosta entre las ruedas
+  for (const [x, z, r] of FHOLE.slice(2)) I(new THREE.TorusGeometry(r, 0.0032, 8, 24).rotateX(Math.PI / 2), 'rubber', [x, 0.4604, z]);
+  I(plate(mirror([[0.61, 0.63], [0.280, 0.63], [0.290, 0.398], [0.122, 0.398]]), TOP + 0.0002, 0.458, [round(...SH, 0.0435, 30), ...FHOLE.map(h => round(...h))]), 'floorp', [0, 0, 0]);         // piso de la cabina: se angosta entre las ruedas
   for (const s of [1, -1]) {
     I(plate([[0.532, 0.08], [0.532, 0.548], [0.374, 0.548], [0.374, 0.360], [0.142, 0.360], [0.142, 0.08]].map(([x, z]) => [x, s * z]), 0.458, 0.465, s < 0 ? [round(...SH, 0.0495, 30)] : []), 'mat', [0, 0, 0]);   // pisos de goma
-    I(flank([[0.114, 0.446], [0.114, 0.640], [0.136, 0.628], [0.156, 0.6135], [0.216, 0.588], [0.260, 0.549], [0.291, 0.500], [0.312, 0.446]], s * 0.392, s * 0.398), 'floorp', [0, 0, 0]);   // costado del paso de rueda, hacia los pies
+    I(flank([[0.114, TOP + 0.0002], [0.114, 0.640], [0.136, 0.628], [0.156, 0.6135], [0.216, 0.588], [0.260, 0.549], [0.291, 0.500], [0.312, TOP + 0.0002]], s * 0.392, s * 0.398), 'floorp', [0, 0, 0]);   // costado del paso de rueda, hacia los pies
   }
   { const s = -1; I(rbox(0.0090, 0.0350, 0.0480, 0.0044), 'rubber', [SIDE_GROM[0] - 0.0010, SIDE_GROM[1], s * SIDE_GROM[2]]); }    // goma por donde entra el mazo de cables a la caja de los asientos
   buildDash(ctx, EXV.panel);                                                                 // tablero, marco de los relojes, rejillas de aire y encendedor: en dash3d.js
@@ -95,7 +95,7 @@ export function buildVan(ctx) {
   // (los pedales van más abajo: el de freno en brakes3d.js, el de embrague tras montar el motor y el acelerador en fuel3d.js)
 
   // ════════ MOTOR F10A COMPLETO (el mismo de la vista Motor) ════════
-  const eng = new THREE.Group(); eng.position.set(...ENG); eng.rotation.x = TILT; root.add(eng); eng.updateMatrixWorld(true);
+  const eng = new THREE.Group(); eng.position.set(...ENG); eng.rotation.set(TILT, 0, PITCH, 'ZYX'); root.add(eng); eng.updateMatrixWorld(true);
   ctx.setLevel && ctx.setLevel('eng');
   const E = buildEngine(ctx, eng);
   ctx.setLevel && ctx.setLevel('van');
@@ -112,11 +112,12 @@ export function buildVan(ctx) {
   // Pedal colgante a la izquierda del de freno, en el mismo soporte (pedals3d.js). Su brazo termina adelante en un gancho: al pisar, sube y tira de la
   // piola, que baja por la escuadra con la tuerca de regulación, cruza el piso y va por el bastidor hasta la palanca de
   // desembrague, en la campana. La palanca gira la horquilla, que empuja el collarín.
+  // La funda termina en la pata del soporte derecho del motor: ahí van la regulación y un fuelle de goma, y de ahí sigue el alma sola (fotos de este furgón).
   // El eje de la horquilla cruza la campana 52 mm sobre el eje de entrada y sale por el lado del copiloto; su palanca de 141 mm
   // cuelga abriéndose hacia afuera y la piola la tira hacia adelante (hojas 11-3 y 13-1-35, marco de la caja, que va derecha). Con el
   // volante a la izquierda la piola tiene que cruzar de un lado al otro: el recorrido es supuesto (el manual dibuja el de volante a
   // la derecha, por dentro del larguero derecho, sobre el marco de la suspensión y bajo el radiador).
-  const relS = [RELEASE.x, RELEASE.y, RELEASE.z], relL = RELEASE.len, relT = RELEASE.tip, relB = V(relS[0] + 0.100, relS[1] - relL, relT);
+  const relS = [RELEASE.x, RELEASE.y, RELEASE.z], relL = RELEASE.len, relT = RELEASE.tip;
   const DR = buildDrive(ctx, { eng, E, relS }), GB = DR.gb;
   ctx.setLevel('tra');
   const CEX = [0.3, 0.25, 0], PSW = 0.60, JP = PED.hook, JZ = REG[2] - PED.zc;   // PSW: giro del pedal a fondo (135 mm en la pisadera); con el gancho donde va, tira 23 mm de piola, lo que recorre la punta de la palanca
@@ -134,16 +135,17 @@ export function buildVan(ctx) {
   const cwire = add('pedal_embrague', cylY(0.0016, 1, 6), 'machined', { parent: cg }); cwire.userData.dyn = true;                    // alma de la piola, a la vista
   // funda: del soporte al piso, pasa entre el larguero izquierdo y el travesaño, cruza sobre el marco de la suspensión y sigue por la derecha,
   // bajo el radiador, hasta la campana; así mide lo mismo que las que se venden para volante a la izquierda (1,84 a 1,88 m)
-  { const e = GB.localToWorld(relB.clone());
-    A('pedal_embrague', tube([[REG[0], REG[1] - 0.0260, REG[2]], [REG[0] + 0.0020, 0.6180, REG[2] - 0.0020], [0.6180, 0.5860, -0.4800], [0.6270, 0.5500, -0.4900], [0.6140, 0.5000, -0.4955], [0.5975, 0.4620, -0.4962], [0.5945, 0.4260, -0.4940], [0.5860, 0.3950, -0.4870], [0.5550, 0.3780, -0.4700], [0.5095, 0.3730, -0.4400], [0.4593, 0.361, -0.3988], [0.4132, 0.353, -0.3378], [0.386, 0.3468, -0.2698], [0.3535, 0.3445, -0.2048], [0.307, 0.355, -0.1483], [0.2594, 0.3724, -0.0949], [0.2211, 0.3829, -0.0342], [0.1859, 0.3845, 0.0295], [0.1403, 0.3809, 0.0891], [0.0902, 0.3707, 0.1413], [0.041, 0.3524, 0.1777], [-0.0111, 0.3319, 0.190], [-0.0577, 0.3161, 0.1944], [-0.1013, 0.2979, 0.2077], [-0.1458, 0.2773, 0.230], [-0.1956, 0.2669, 0.2428], [-0.2475, 0.264, 0.2439], [-0.3008, 0.2653, 0.2385], [-0.354, 0.2696, 0.2364], [-0.4072, 0.2737, 0.2417], [e.x + 0.06, e.y, e.z + 0.004], e], 0.0052, false, 190), 'rubber');
+  // punta de la palanca y dirección del alma entre ella y la pata
+  const relP = V(...LEG), tip0 = GB.localToWorld(V(relS[0], relS[1] - relL, relT)), pull = relP.clone().sub(tip0).normalize(), onP = d => relP.clone().addScaledVector(pull, d);
+  { A('pedal_embrague', tube([[REG[0], REG[1] - 0.0260, REG[2]], [REG[0] + 0.0020, 0.6180, REG[2] - 0.0020], [0.6180, 0.5860, -0.4800], [0.6270, 0.5500, -0.4900], [0.6140, 0.5000, -0.4955], [0.5975, 0.4683, -0.4962], [0.5945, 0.4450, -0.4940], [0.5860, 0.4140, -0.4870], [0.5550, 0.3970, -0.4700], [0.5095, 0.3920, -0.4400], [0.4593, 0.3800, -0.3988], [0.4132, 0.3720, -0.3378], [0.3860, 0.3658, -0.2698], [0.3535, 0.3635, -0.2048], [0.3070, 0.3740, -0.1483], [0.2594, 0.3914, -0.0949], [0.2433, 0.3943, -0.0717], [0.2275, 0.3957, -0.0481], [0.2115, 0.3959, -0.0247], [0.1950, 0.3950, -0.0016], [0.1776, 0.3928, 0.0208], [0.1594, 0.3893, 0.0423], [0.1401, 0.3845, 0.0626], [0.1198, 0.3786, 0.0816], [0.0986, 0.3718, 0.0993], [0.0767, 0.3642, 0.1157], [0.0472, 0.3537, 0.1365], [0.0137, 0.3481, 0.1511], [-0.0269, 0.3480, 0.1527], [-0.0617, 0.3480, 0.1683], [-0.0911, 0.3481, 0.1971], [-0.1200, 0.3524, 0.2237], [-0.1500, 0.3550, 0.2480], [-0.2050, 0.3600, 0.2570], onP(0.0560), onP(0.0400)], 0.0050, false, 190), 'rubber');
     A('pedal_embrague', cylY(0.0110, 0.0080, 18), 'rubber', { p: [0.5960, 0.4565, -0.4960] }); }                                    // pasa-piso
   // en la campana: soporte de la funda, alma, palanca de desembrague y eje de la horquilla
   const CE = (geo, kind, o = {}) => add('pedal_embrague', geo, kind, { parent: GB, ex: null, ...o });
-  // el soporte va apernado al borde de abajo de la campana
-  CE(rbox(0.005, 0.030, 0.030, 0.002), 'steel', { p: [relB.x, relB.y + 0.004, relB.z] });
-  CE(rbox(0.006, 0.026, 0.108, 0.002), 'steel', { p: [relB.x, relB.y + 0.012, (relB.z + 0.113) / 2 + 0.004] });   // del canto de la campana hacia afuera
-  CE(cylX(0.0062, 0.010, 6), 'chrome', { p: [relB.x + 0.006, relB.y + 0.012, 0.121] });
-  CE(cylX(0.0082, 0.018, 14), 'rubber', { p: [relB.x + 0.012, relB.y, relB.z] });
+  // punta de la funda, sobre la pata: por delante el casquillo con su tuerca y su oreja; por detrás, el tornillo de regulación y el fuelle
+  { const q = new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), pull), on = (geo, kind, d) => { const m = A('pedal_embrague', geo, kind, { p: onP(d).toArray() }); m.quaternion.copy(q); return m; };
+    on(lathe([[0.0010, 0.0440], [0.0060, 0.0440], [0.0060, 0.0140], [0.0010, 0.0140]], 20), 'plated', 0); on(cylX(0.0088, 0.0100, 6), 'plated', 0.0082); on(cylX(0.0108, 0.0030, 20), 'plated', 0.0036); on(rbox(0.0034, 0.0090, 0.0190, 0.0016).translate(0, -0.0020, 0.0085), 'plated', 0.0036);
+    on(cylX(0.0052, 0.0300, 16), 'plated', -0.0130); on(cylX(0.0088, 0.0060, 6), 'plated', -0.0068);
+    on(lathe([[0.0056, -0.0180], [0.0084, -0.0180], [0.0088, -0.0240], [0.0100, -0.0275], [0.0128, -0.0310], [0.0092, -0.0360], [0.0128, -0.0410], [0.0092, -0.0460], [0.0124, -0.0510], [0.0088, -0.0560], [0.0112, -0.0605], [0.0072, -0.0660], [0.0060, -0.0760], [0.0024, -0.0760]], 28), 'rubber', 0); }
   CE(cylZ(0.0085, 0.026, 14), 'machined', { p: [relS[0], relS[1], relS[2] + 0.004] });                                              // punta del eje de la horquilla
   const rel = new THREE.Group(); rel.position.set(...relS); GB.add(rel);
   { const dz = relT - relS[2], rl = (geo, kind, o = {}) => add('pedal_embrague', geo, kind, { parent: rel, ...o });                    // palanca: baja 141 mm y se abre 67 hacia afuera
@@ -153,7 +155,9 @@ export function buildVan(ctx) {
     rl(cylZ(0.0070, 0.014, 14), 'machined', { p: [0, -relL, dz] }); }
   const rwire = add('pedal_embrague', cylX(0.0016, 1, 6), 'machined', { parent: GB, ex: null }); rwire.userData.dyn = true;
   const rnut = add('pedal_embrague', cylX(0.0058, 0.010, 6), 'brass', { parent: GB, ex: null }); rnut.userData.dyn = true;             // tuerca de la punta de la piola
-  const rsp = add('pedal_embrague', ctx.helix(0.0068, 1, 9, 0.0010).rotateZ(Math.PI / 2), 'steel', { parent: GB, ex: null }); rsp.userData.dyn = true;   // resorte que devuelve la palanca
+  const rsp = add('pedal_embrague', ctx.helix(0.0068, 1, 6, 0.0010).rotateZ(Math.PI / 2), 'steel', { parent: GB, ex: null }); rsp.userData.dyn = true;   // resorte de la punta, contra la palanca (17.9)
+  const rfer = add('pedal_embrague', cylX(0.0042, 0.0160, 14), 'machined', { parent: GB, ex: null }); rfer.userData.dyn = true;                               // casquillo del alma, donde apoya el resorte
+  GB.updateMatrixWorld(true); const relP0 = GB.worldToLocal(relP.clone());
   function poseClutch(k) {
     const a = PSW * k, c = Math.cos(a), sn = Math.sin(a);
     cpedal.rotation.z = a;
@@ -162,9 +166,8 @@ export function buildVan(ctx) {
     cjoint.position.set(px, py, JZ); cjoint.rotation.z = t;
     cwire.position.set(BRK[0] + dx / 2, BRK[1] + dy / 2, JZ); cwire.scale.y = l; cwire.rotation.z = t;
     rel.rotation.z = DR.clutchPose(k);                                                    // mismo eje que la horquilla: el giro lo fija el recorrido del collarín
-    const tx = relS[0] + Math.sin(rel.rotation.z) * relL, ty = relS[1] - Math.cos(rel.rotation.z) * relL, x0 = relB.x - 0.003, w = Math.hypot(x0 - tx + 0.022, relB.y - ty);
-    rwire.position.set((tx - 0.022 + x0) / 2, (ty + relB.y) / 2, relT); rwire.scale.x = Math.max(0.002, w); rwire.rotation.z = Math.atan2(relB.y - ty, x0 - tx + 0.022);
-    rnut.position.set(tx - 0.013, ty, relT); rsp.position.set((tx + 0.009 + x0 - 0.034) / 2, (ty + relB.y) / 2, relT); rsp.scale.x = Math.max(0.004, x0 - 0.034 - tx - 0.009);
+    const t0 = V(relS[0] + Math.sin(rel.rotation.z) * relL, relS[1] - Math.cos(rel.rotation.z) * relL, relT), d = relP0.clone().sub(t0), w = d.length(); d.divideScalar(w); const q = new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), d);
+    for (const [m, u, s] of [[rwire, (w - 0.060) / 2 - 0.011, w - 0.060 + 0.022], [rnut, -0.0130, 1], [rsp, 0.0220, 0.0240], [rfer, 0.0420, 1]]) { m.position.copy(t0).addScaledVector(d, u); m.quaternion.copy(q); m.scale.x = s; }
   }
   poseClutch(0); DR.bindClutch(poseClutch);
   ctx.setLevel('van');
@@ -175,14 +178,15 @@ export function buildVan(ctx) {
   // ════════ REFRIGERACIÓN: en cool3d.js (vista Refrigeración), después de la calefacción, con la que comparte el agua ════════
   // depósito del limpiaparabrisas: detrás del anterior, también por dentro de la torre (misma foto)
   // alargado, atravesado hacia atrás y afuera, con tapa negra y su tirita; la bomba, abajo por atrás (forma y lugar: fotos de un furgón gemelo, ±1 cm)
-  { const L = fillet([[-0.2070, -0.3930], [-0.2480, -0.3500], [-0.2720, -0.3560], [-0.3600, -0.4720], [-0.3600, -0.4920], [-0.3380, -0.5110], [-0.2780, -0.5110], [-0.2320, -0.4620]], [0.016, 0.016, 0.018, 0.014, 0.014, 0.016, 0.018, 0.030], 6), at = (d, y) => inset(L, d).map(([x, z]) => [x, y(x, z), z]), yT = (x, z) => 0.6560 + (z + 0.42) * 0.045;
-    A('deposito_limpia', smooth(outward(loft([at(0.0140, () => 0.5480), at(0.0040, () => 0.5510), at(0, () => 0.5600), at(0, (x, z) => yT(x, z) - 0.0140), at(0.0030, (x, z) => yT(x, z) - 0.0050), at(0.0110, (x, z) => yT(x, z) - 0.0004), at(0.0200, (x, z) => yT(x, z))])), 0.8), 'ceramic', { op: 0.8, double: true });
+  { const L = fillet([[-0.2070, -0.3930], [-0.2480, -0.3500], [-0.2720, -0.3560], [-0.3600, -0.4720], [-0.3600, -0.4920], [-0.3380, -0.5110], [-0.2780, -0.5110], [-0.2320, -0.4620]], [0.016, 0.016, 0.018, 0.014, 0.014, 0.016, 0.018, 0.030], 6), at = (d, y) => inset(L, d).map(([x, z]) => [x, y(x, z), z]), yT = (x, z) => 0.6560 + (z + 0.42) * 0.045, yB = (y, h) => (x, z) => Math.max(y, Math.min(yT(x, z) - 0.0180, vaultY(-1, x, -z + 0.0070) + h));      // yB: el fondo, que por fuera descansa en la lata del paso de rueda
+    A('deposito_limpia', smooth(outward(loft([at(0.0140, yB(0.5480, 0.0090)), at(0.0040, yB(0.5510, 0.0110)), at(0, yB(0.5600, 0.0160)), at(0, (x, z) => yT(x, z) - 0.0140), at(0.0030, (x, z) => yT(x, z) - 0.0050), at(0.0110, (x, z) => yT(x, z) - 0.0004), at(0.0200, (x, z) => yT(x, z))])), 0.8), 'ceramic', { op: 0.8, double: true });
     const c = [-0.2580, yT(0, -0.425), -0.4250]; A('deposito_limpia', cylY(0.0175, 0.0060, 24), 'ceramic', { p: [c[0], c[1] + 0.0020, c[2]] }); A('deposito_limpia', cylY(0.0205, 0.0070, 28), 'dark', { p: [c[0], c[1] + 0.0078, c[2]] }); A('deposito_limpia', cylY(0.0150, 0.0030, 24), 'dark', { p: [c[0], c[1] + 0.0120, c[2]] });
     A('deposito_limpia', rbox(0.0090, 0.0026, 0.0220, 0.0010), 'dark', { p: [c[0] + 0.0130, c[1] + 0.0060, c[2] + 0.0270], r: [0, 0.45, 0] });
+    A('deposito_limpia', flank([[-0.3480, 0.4990], [-0.3120, 0.5345], [-0.3120, 0.5510], [-0.3480, 0.5510]], -0.4792, -0.4768), 'floorp');      // plancha que lo sostiene, soldada a la lata (supuesta)
     A('deposito_limpia', cylY(0.0135, 0.0440, 18), 'dark', { p: [-0.3750, 0.5760, -0.4860] }); A('deposito_limpia', cylZ(0.0046, 0.0200, 14), 'dark', { p: [-0.3750, 0.5640, -0.4660] }); }
-  const LAVH = [[-0.3750, 0.5640, -0.4580], [-0.3577, 0.5503, -0.3874], [-0.3192, 0.5193, -0.3345], [-0.2675, 0.4663, -0.3283], [-0.1944, 0.4627, -0.3344], [-0.1199, 0.4633, -0.3306], [-0.0487, 0.4827, -0.3181], [0.0244, 0.4922, -0.3062], [0.0900, 0.4975, -0.3060], [0.1050, 0.4970, -0.3090], [0.1170, 0.4943, -0.3137], [0.1370, 0.4850, -0.3235], [0.1650, 0.4730, -0.3440], [0.2300, 0.4692, -0.3505], [0.2700, 0.4750, -0.3505], [0.2900, 0.4885, -0.3560], [0.3030, 0.4965, -0.3740], [0.3100, 0.4940, -0.3980], [0.3115, 0.4800, -0.4190], [0.3120, 0.4660, -0.4400], ...sideRun(-0.6040, 0.0045).slice(0, 9).reverse(), [0.594, 0.760, -0.6000], [0.580, 0.880, -0.6060], [0.560, 1.010, -0.605], [0.5725, 1.058, -0.562], [0.565, 1.088, -0.520], [0.556, 1.106, -0.460], [0.560, 1.116, -0.400], [0.569, 1.124, -0.330], [0.567, 1.134, -0.180], [0.561, 1.142, 0.0]];
-  A('deposito_limpia', tube(LAVH, 0.003, false, 150), 'hose');                                             // manguerita, por el costado de la cabina hasta los rociadores
-  const CAN = V(-0.206, 0.591, 0.404);   // cánister: tras la torre derecha, sobre el borde del paso de rueda (foto bajo el asiento del copiloto)
+  const LAVH = [[-0.3750, 0.5640, -0.4580], [-0.3577, 0.5503, -0.3874], [-0.3192, 0.5193, -0.3345], [-0.2675, 0.4880, -0.3283], [-0.2250, 0.4785, -0.3325], [-0.1944, 0.4760, -0.3344], [-0.1199, 0.4746, -0.3290], [-0.0487, 0.4815, -0.3181], [0.0244, 0.4922, -0.3062], [0.0900, 0.4975, -0.3060], [0.1050, 0.4970, -0.3090], [0.1170, 0.4943, -0.3137], [0.1370, 0.4850, -0.3235], [0.1650, 0.4730, -0.3440], [0.2300, 0.4692, -0.3505], [0.2700, 0.4750, -0.3505], [0.2900, 0.4885, -0.3560], [0.3030, 0.4965, -0.3740], [0.3100, 0.4940, -0.3980], [0.3115, 0.4800, -0.4190], [0.3120, 0.4660, -0.4400], ...sideRun(-0.6040, 0.0045).slice(0, 9).reverse(), [0.594, 0.760, -0.6000], [0.580, 0.880, -0.6060], [0.560, 1.010, -0.605], [0.5725, 1.058, -0.562], [0.565, 1.088, -0.520], [0.556, 1.106, -0.460], [0.560, 1.116, -0.400], [0.569, 1.124, -0.330], [0.567, 1.134, -0.180], [0.561, 1.142, 0.0]];
+  A('deposito_limpia', tube(LAVH, 0.0026, false, 150), 'hose');                                             // manguerita, por el costado de la cabina hasta los rociadores
+  const CAN = V(-0.3585, 0.6000, 0.5110);   // cánister: sobre la repisa, detrás del paso de rueda derecho y hacia la puerta (tres fotos bajo el asiento del copiloto, ± 5 mm)
 
   // ════════ CALEFACCIÓN (detalle en heater3d.js; vista Calefacción) ════════
   const HT = buildHeater(ctx, { hOut: V(...HEATW.out), wpIn: V(...HEATW.ret) });
@@ -214,7 +218,7 @@ export function buildVan(ctx) {
   A('bateria', tube([[BAT.x, YV - 0.0255, BAT.z - 0.0850], [BAT.x, YV - 0.0205, BAT.z - 0.0790], [BAT.x, YV - 0.0015, BAT.z - 0.0720], [BAT.x, YV, BAT.z - 0.0600], [BAT.x, YV, BAT.z + 0.0560], [BAT.x, YV, BAT.z + 0.0670]], 0.003, false, 40), 'steel');
   A('bateria', new THREE.TorusGeometry(0.0062, 0.0030, 8, 20).rotateX(Math.PI / 2), 'steel', { p: [BAT.x, YV, BAT.z + 0.0755] }); A('bateria', cylY(0.0090, 0.0016, 20), 'steel', { p: [BAT.x, YV + 0.0038, BAT.z + 0.0755] });
   A('bateria', cylY(0.0055, 0.0044, 6), 'chrome', { p: [BAT.x, YV + 0.0068, BAT.z + 0.0755] }); A('bateria', cylY(0.0030, 0.0200, 10), 'steel', { p: [BAT.x, YV - 0.0055, BAT.z + 0.0755] }); A('interior', rbox(0.0280, 0.0020, 0.0280, 0.0008), 'floorp', { p: [BAT.x, YV - 0.0042, BAT.z + 0.0800], body: 'int' });
-  const COIL = [-0.7873, 0.3960, 0.2050], st = ELv(E.pts.startB), BATP = [[BAT.x + 0.08, BAT.y + 0.124, BAT.z + 0.035], [-1.1160, 0.5375, -0.0800], [-1.1070, 0.5420, -0.0600], [-1.0960, 0.5440, -0.0440], [-1.0750, 0.5465, -0.0400], [-1.0300, 0.5470, -0.0420], [-0.9850, 0.5460, -0.0500], [-0.9550, 0.5390, -0.0660], [-0.9000, 0.5290, -0.1000], [-0.859, 0.5250, -0.122], [-0.780, 0.5270, -0.132], [st.x - 0.027, st.y + 0.002, st.z - 0.012], st.toArray()];   // cable positivo al motor de partida: sale del cajón por el costado, sobre el travesaño 4 y bajo el 3
+  const COIL = [-0.7873, 0.3960, 0.2050], st = ELv(E.pts.startB), BATP = [[BAT.x + 0.08, BAT.y + 0.124, BAT.z + 0.035], [-1.1160, 0.5395, -0.0800], [-1.1070, 0.5450, -0.0600], [-1.0960, 0.5470, -0.0440], [-1.0750, 0.5480, -0.0400], [-1.0300, 0.5480, -0.0420], [-0.9850, 0.5475, -0.0500], [-0.9550, 0.5390, -0.0660], [-0.9000, 0.5290, -0.1000], [-0.859, 0.5250, -0.122], [-0.780, 0.5270, -0.132], [st.x - 0.027, st.y + 0.002, st.z - 0.012], st.toArray()];   // cable positivo al motor de partida: sale del cajón por el costado, sobre el travesaño 4 y bajo el 3
   A('bateria', tube(BATP, 0.006, false, 70), 'red');
   A('bateria', tube([[BAT.x - 0.08, BAT.y + 0.124, BAT.z + 0.035], [-1.2800, 0.5390, -0.1900], [-1.2620, 0.5435, -0.2250], [-1.2490, 0.5440, -0.2425], [-1.2360, 0.5420, -0.2620], [-1.2200, 0.5380, -0.3100], [-1.2080, 0.5310, -0.3600], [BAT.x + 0.01, railAt(BAT.x).yt + 0.0055, -(railAt(BAT.x).zi - 0.006)]], 0.005, false, 60), 'dark');                             // masa al larguero
   // bobina: medidas del corte del manual (hoja 8-2); abrazadera de dos orejas (42.12) apernada a una plancha que cuelga del travesaño 3. El lugar es supuesto
@@ -226,7 +230,7 @@ export function buildVan(ctx) {
     C(flank(fillet([[-0.0470, 0.0130], [0.0470, 0.0130], [0.0470, 0.0560], [0.0300, 0.0760], [0.0300, 0.1590], [-0.0300, 0.1590], [-0.0300, 0.0760], [-0.0470, 0.0560]], 0.007), 0, 0.0022).rotateY(Math.PI / 2), 'zinc', [xe + 0.0003, 0, 0]); for (const s of [1, -1]) C(cylX(0.0056, 0.0044, 6), 'chrome', [xe - 0.0020, 0.1515, s * 0.0180]);
     C(tube([[0, 0.0905, 0.0205], [-0.0090, 0.0935, 0.0250], [-0.0220, 0.0850, 0.0290], [-0.0290, 0.0600, 0.0280], [-0.0305, 0.0300, 0.0240], [-0.0300, 0.0080, 0.0200]], 0.0017, false, 40), 'wire'); C(rbox(0.0110, 0.0200, 0.0150, 0.002), 'plastic', [-0.0300, 0.0000, 0.0190]); }
   const dc = ELv(E.pts.distCenter), dAx = E.pts.distAxis.clone().applyQuaternion(eng.quaternion), dc1 = dc.clone().addScaledVector(dAx, 0.030);
-  A('bobina', tube([[COIL[0], COIL[1] + 0.0960, COIL[2]], [COIL[0], COIL[1] + 0.1100, COIL[2]], [COIL[0] + 0.0040, COIL[1] + 0.1150, COIL[2] - 0.0120], [-0.7640, 0.5085, 0.1760], [-0.7360, 0.5090, 0.1580], [-0.7000, 0.5190, 0.1310], [-0.6650, 0.5310, 0.1110], [-0.625, 0.5430, 0.088], [dc1.x - 0.014, dc1.y - 0.002, dc1.z + 0.011], dc.toArray(), dc.clone().addScaledVector(dAx, -0.008).toArray()], 0.0042, false, 60), 'lead');
+  A('bobina', tube([[COIL[0], COIL[1] + 0.0960, COIL[2]], [COIL[0], COIL[1] + 0.1100, COIL[2]], [COIL[0] + 0.0040, COIL[1] + 0.1150, COIL[2] - 0.0120], [-0.7640, 0.5085, 0.1760], [-0.7360, 0.5090, 0.1580], [-0.7000, 0.5230, 0.1310], [-0.6680, 0.5400, 0.1110], [-0.6380, 0.5560, 0.0890], [dc1.x - 0.014, dc1.y - 0.002, dc1.z + 0.011], dc.toArray(), dc.clone().addScaledVector(dAx, -0.008).toArray()], 0.0042, false, 60), 'lead');
   // chapa, fusibles, radio, parlantes, antena, arneses, tablero y ampolletas (vista Eléctrico)
   const ELC = buildElectric(ctx, { eng, E, BD, BAT, BATP, COIL });
 
@@ -238,8 +242,8 @@ export function buildVan(ctx) {
   ctx.setLevel('tra');
   { const s0 = V(...PARTS.s_veloc.sensor.at.w), d = V(0, 0.51, -0.86);                              // sale por la izquierda, hacia arriba (hoja 13-1-35)
     A('s_veloc', cylY(0.0125, 0.034, 18), 'alu', { p: s0.clone().addScaledVector(d, -0.020).toArray() }).quaternion.setFromUnitVectors(V(0, 1, 0), d); A('s_veloc', cylY(0.0090, 0.014, 8), 'brass', { p: s0.clone().addScaledVector(d, 0.004).toArray() }).quaternion.setFromUnitVectors(V(0, 1, 0), d);
-    A('s_veloc', tube([s0.toArray(), s0.clone().addScaledVector(d, 0.030).toArray(), [-0.966, 0.411, -0.178], [-0.878, 0.405, -0.292], [-0.745, 0.390, -0.366], [-0.570, 0.379, -0.385], [-0.423, 0.370, -0.370], [-0.269, 0.360, -0.325], [-0.062, 0.360, -0.276], [0.008, 0.356, -0.263], [0.074, 0.364, -0.236], [0.140, 0.369, -0.208], [0.205, 0.368, -0.177], [0.275, 0.358, -0.171], [0.336, 0.351, -0.205], [0.388, 0.380, -0.244], [0.432, 0.403, -0.246], [0.470, 0.415, -0.250], [0.512, 0.419, -0.267], [0.545, 0.422, -0.286], [0.566, 0.436, -0.297], [0.571, 0.470, -0.300], [0.588, 0.560, -0.301], [0.5920, 0.6610, -0.3000], [0.6027, 0.7229, -0.2985], [0.6026, 0.7855, -0.2953], [0.5930, 0.8474, -0.2910], [0.5815, 0.9091, -0.2871], [0.5678, 0.9702, -0.2906], [0.5379, 1.0210, -0.3090], onFace(-0.0479, -0.0075, -0.0620)], 0.0045, false, 150), 'dark', { ex: null }); }
-  A('s_veloc', cylX(0.0082, 0.0090, 18), 'rubber', { p: [0.4890, 0.4170, -0.2577], ex: null }); A('s_veloc', cylX(0.0085, 0.0100, 6), 'brass', { p: onFace(-0.0479, -0.0075, -0.0610), r: [0, 0, -FACE.t], ex: null });   // goma en el travesaño delantero, y su tuerca en el tablero
+    A('s_veloc', tube([s0.toArray(), s0.clone().addScaledVector(d, 0.030).toArray(), [-0.9890, 0.4202, -0.1780], [-0.8892, 0.4223, -0.2920], [-0.7450, 0.4090, -0.3660], [-0.5700, 0.3980, -0.3850], [-0.4230, 0.3890, -0.3700], [-0.2690, 0.3790, -0.3250], [-0.2413, 0.3770, -0.3184], [-0.2138, 0.3740, -0.3106], [-0.1864, 0.3708, -0.3028], [-0.1589, 0.3677, -0.2953], [-0.1312, 0.3648, -0.2885], [-0.1032, 0.3625, -0.2825], [-0.0751, 0.3611, -0.2772], [-0.0469, 0.3607, -0.2721], [-0.0187, 0.3615, -0.2668], [0.0092, 0.3640, -0.2605], [0.0364, 0.3681, -0.2525], [0.0628, 0.3733, -0.2428], [0.0887, 0.3790, -0.2318], [0.1143, 0.3843, -0.2200], [0.1400, 0.3880, -0.2080], [0.2050, 0.3870, -0.1770], [0.2750, 0.3770, -0.1710], [0.3360, 0.3700, -0.2050], [0.3880, 0.3990, -0.2440], [0.4320, 0.4220, -0.2460], [0.4700, 0.4340, -0.2500], [0.5120, 0.4380, -0.2670], [0.5450, 0.4390, -0.2860], [0.5670, 0.4450, -0.2975], [0.5710, 0.4580, -0.3000], [0.5722, 0.4750, -0.3003], [0.5880, 0.5600, -0.3010], [0.5920, 0.6610, -0.3000], [0.6027, 0.7229, -0.2985], [0.6026, 0.7855, -0.2953], [0.5930, 0.8474, -0.2910], [0.5815, 0.9091, -0.2871], [0.5678, 0.9702, -0.2906], [0.5379, 1.0210, -0.3090], onFace(-0.0479, -0.0075, -0.0620)], 0.0045, false, 150), 'dark', { ex: null }); }
+  A('s_veloc', cylY(0.0082, 0.0090, 18), 'rubber', { p: [0.5709, 0.4560, -0.2998], ex: null }); A('s_veloc', cylX(0.0085, 0.0100, 6), 'brass', { p: onFace(-0.0479, -0.0075, -0.0610), r: [0, 0, -FACE.t], ex: null });   // goma donde sube por el piso, y su tuerca en el tablero
   { const r0 = V(...PARTS.s_retro.sensor.at.w), q = (r, h, z, k, n) => A('s_retro', cylZ(r, h, n), k, { p: [r0.x, r0.y, r0.z + z] });   // interruptor de retroceso, atornillado al costado derecho de la caja
     q(0.0070, 0.012, -0.030, 'brass', 14); q(0.0122, 0.008, -0.021, 'brass', 6); q(0.0092, 0.016, -0.009, 'dark', 16); q(0.0030, 0.008, 0.002, 'steel', 8); }
   ctx.setLevel('van');

@@ -7,7 +7,7 @@
 // espiral; ancho, largo y espesor de las hojas). El resto (amortiguadores, masas, centros de balanceo) son valores típicos de
 // un furgón así, para que las proporciones se vean bien. La carga la comparten las vistas Frenos y Transmisión, y la presión de los neumáticos, la de Transmisión.
 import { MOTOR } from './motor.js';
-import { WB, TF, RW, PISO } from './geom.js';
+import { WB, TF, RW, PISO, LIFT } from './geom.js';
 
 const G = 9.81, D2R = Math.PI / 180;
 export const PSI_KPA = 6.894757;
@@ -82,7 +82,7 @@ export const STEER = {
   K: [-0.0085, 0.540], ra: 0.119, alpha: 10.5 * D2R,                   // eje del pivote a la altura de las barras; brazo de la mangueta
   turns: 3.7,                                                          // vueltas del volante de tope a tope: ≈ 34 mm de cremallera por vuelta (piñón medido en el manual, aprox.)
   lockIn: 34 * D2R, lockOut: 28 * D2R,                                 // manual
-  y: { rackIn: 0.357, rackOut: 0.372, drag: 0.372, lever: 0.350, tieIn: 0.263, tieOut: 0.2265 },   // alturas: cremallera (adentro y afuera), varilla, palanca y rótulas de las barras
+  y: { rackIn: 0.357 + LIFT, rackOut: 0.372 + LIFT, drag: 0.372 + LIFT, lever: 0.350 + LIFT, tieIn: 0.263 + LIFT, tieOut: 0.2265 },   // alturas: cremallera (adentro y afuera), varilla, palanca y rótulas de las barras
 };
 {
   const S = STEER, sub = (a, b) => [a[0] - b[0], a[1] - b[1]], len = a => Math.hypot(a[0], a[1]);

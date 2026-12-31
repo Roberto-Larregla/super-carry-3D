@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { PARTS, SYS, QLEV, MIRA, homeOf, qual3d } from './data.js';
 import { TILT } from './geom.js';
 import { buildVan } from './van3d.js';
+import { smooth } from './frame3d.js';
 import { solve as brakeSolve, FORCE_NORMAL } from './brakesim.js';
 import { MOTOR } from './motor.js';
 import { EFAILS, SHARED_FAILS, KEYS } from './elecsim.js';
@@ -61,6 +62,9 @@ const KINDS = {
   seam:   { c: '#141617', m: 0.0, r: 0.9 },
   mirror: { c: '#c2cdd3', m: 0.35, r: 0.12 },
   zinc:   { c: '#b3a678', m: 0.7, r: 0.38 },
+  lata:   { c: '#8f9599', m: 0.55, r: 0.52 },
+  tapaN:  { c: '#202325', m: 0.25, r: 0.42 },
+  tapaC:  { c: '#c6cac9', m: 0.05, r: 0.45 },
   belt:   { c: '#1a1c1e', m: 0.0, r: 0.8 },
   // frenos
   pad:    { c: '#3b302a', m: 0.05, r: 0.85 },
@@ -70,7 +74,12 @@ const KINDS = {
   brushed:{ c: '#cfd3d6', m: 0.3, r: 0.4 },
   // calefacción
   beige:  { c: '#cbbf9f', m: 0.0, r: 0.85 },
-  beigeD: { c: '#a3977a', m: 0.0, r: 0.9 },
+  lamin:  { c: '#7a6557', m: 0.15, r: 0.78 },                    // láminas del estator del alternador
+  cafe:   { c: '#66493f', m: 0.0, r: 0.72 },                   // manguera de aire del cánister, ya café por los años
+  conduit: { c: '#5b5751', m: 0.0, r: 0.7 }, tape: { c: '#17181a', m: 0.0, r: 0.34 },    // tubo corrugado y huincha de los mazos
+  funda:  { c: '#958553', m: 0.0, r: 0.6 },                    // forro de las mangueras de bencina
+  gomaP:  { c: '#8b8174', m: 0.0, r: 0.93 },                    // goma del apoyo del puntal, con su polvo
+  platoZ: { c: '#8fa4b0', m: 0.62, r: 0.34 },                   // su plato zincado
   foam:   { c: '#bba47a', m: 0.0, r: 0.98 },
   foamD:  { c: '#3e4144', m: 0.0, r: 0.98 },
   plated: { c: '#c6c9c4', m: 0.35, r: 0.36 },
@@ -78,6 +87,7 @@ const KINDS = {
   // transmisión
   cast:   { c: '#979da2', m: 0.2, r: 0.62 },
   spring: { c: '#3d4856', m: 0.35, r: 0.5 },
+  forro:  { c: '#80614b', m: 0.0, r: 0.92 },                    // forro del disco de embrague
   // refrigeración
   coolant: { c: '#3fb04a', m: 0.0, r: 0.2, e: '#145c1c', ei: 0.42 },
   fin:    { c: '#33373a', m: 0.45, r: 0.5 },
@@ -85,9 +95,12 @@ const KINDS = {
   flame:  { c: '#4f86ff', m: 0.0, r: 0.4, e: '#2a63ff', ei: 1.1 },
   glassc: { c: '#dfeaee', m: 0.1, r: 0.05 },
   // eléctrico
-  fusebox:{ c: '#6f2f2b', m: 0.0, r: 0.7 },
-  fuseR:  { c: '#d8483a', m: 0.0, r: 0.35 },
-  fuseB:  { c: '#3b6fd4', m: 0.0, r: 0.35 },
+  fusebox:{ c: '#6b4034', m: 0.0, r: 0.6 },
+  fuseO:  { c: '#d98a2b', m: 0.0, r: 0.35, sr: true },          // sr: al elegir la pieza guarda su color, sin realce
+  fuseY:  { c: '#e6cf3c', m: 0.0, r: 0.35, sr: true },
+  plugG:  { c: '#3f9a48', m: 0.0, r: 0.5 },
+  fuseR:  { c: '#d8483a', m: 0.0, r: 0.35, sr: true },
+  fuseB:  { c: '#3b6fd4', m: 0.0, r: 0.35, sr: true },
   cone:   { c: '#1e2124', m: 0.0, r: 0.85 },
   wire:   { c: '#3a3f44', m: 0.1, r: 0.6 },
   wireR:  { c: '#9c3a33', m: 0.1, r: 0.55 },
@@ -139,7 +152,8 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
   const cylX = (r, len, seg = 24, r2) => { const g = new THREE.CylinderGeometry(r2 ?? r, r, len, seg); g.rotateZ(-Math.PI / 2); return g; };
   const cylY = (r, len, seg = 24, r2) => new THREE.CylinderGeometry(r2 ?? r, r, len, seg);
   const cylZ = (r, len, seg = 24) => { const g = new THREE.CylinderGeometry(r, r, len, seg); g.rotateX(Math.PI / 2); return g; };
-  const tube = (pts, r, closed = false, seg, rad = 8) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => Array.isArray(p) ? V(...p) : p), closed, 'catmullrom', 0.35), seg || Math.max(16, pts.length * 14), r, rad, closed);
+  const tube = (pts, r, closed = false, seg, rad = r < 0.0035 ? 8 : r < 0.0065 ? 10 : r < 0.0105 ? 14 : r < 0.0160 ? 18 : 28) =>      // más caras mientras más grueso
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => Array.isArray(p) ? V(...p) : p), closed, 'catmullrom', 0.35), seg || Math.max(16, pts.length * 14), r, rad, closed);
   function helix(r, h, turns, wire) {
     class H extends THREE.Curve { getPoint(t, o = new THREE.Vector3()) { const a = t * turns * Math.PI * 2; return o.set(Math.cos(a) * r, t * h - h / 2, Math.sin(a) * r); } }
     return new THREE.TubeGeometry(new H(), Math.ceil(turns * 28), wire, 6, false);
@@ -179,7 +193,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     if (k.e) { mat.emissive = new THREE.Color(k.e); mat.emissiveIntensity = k.ei; }
     const real = new THREE.Color(k.c), sc = sysColor(part);
     const mixAmt = NOTINT.has(kind) || BODYKINDS.has(kind) ? 0 : ['rubber', 'hose', 'lead'].includes(kind) ? 0.28 : ['dark', 'plastic'].includes(kind) ? 0.5 : 0.72;
-    mat.userData = { real, sys: real.clone().lerp(sc, mixAmt), sc, kEm: k.e ? new THREE.Color(k.e) : null, kEi: k.ei || 0, casing: !!o.casing, keep: !!o.keep, op: o.op ?? 1, side: o.side || null, wire: !!o.wire, cut: o.cut || null, solid: !!o.solid, press: o.press || null };
+    mat.userData = { real, sys: real.clone().lerp(sc, mixAmt), sc, kEm: k.e ? new THREE.Color(k.e) : null, kEi: k.ei || 0, casing: !!o.casing, keep: !!o.keep, sr: !!k.sr, op: o.op ?? 1, opIn: o.opIn || null, side: o.side || null, wire: !!o.wire, cut: o.cut || null, solid: !!o.solid, press: o.press || null };
     if (o.op != null && o.op < 1) { mat.transparent = true; mat.opacity = o.op; mat.depthWrite = false; }
     return mat;
   }
@@ -200,6 +214,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     W.explodables.push(obj); return obj;
   }
   function add(part, geo, kind, o = {}) {
+    if (geo.type === 'ExtrudeGeometry' && !geo.userData.smooth) geo = smooth(geo, 0.55);      // el canto de lo extruido, sin facetas
     const m = new THREE.Mesh(geo, makeMat(part, kind, o));
     if (o.p) m.position.set(...o.p);
     if (o.r) m.rotation.set(...o.r);
@@ -399,7 +414,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       const P = PARTS[part];
       const isSel = state.sel === part;
       const inFocus = !state.focus || matchFocus(P, state.focus);
-      let op = ud.op;
+      let op = ud.opIn && ud.opIn[state.mode] || ud.op;                     // opIn: lo que se trasluce sólo en alguna vista
       const cat = m.userData.body;
       if (cat) {
         const inner = cat === 'int' || cat === 'seat', door = cat === 'door';
@@ -437,7 +452,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
       if (m.material.transparent !== tr) m.material.needsUpdate = true;
       m.material.opacity = op; m.material.transparent = tr; m.material.depthWrite = !tr;
       const sensorGlow = state.focus === 'sensores' && P && P.sys === 'sensores';
-      if (isSel) { m.material.emissive.copy(ud.sc); m.material.emissiveIntensity = cat === 'door' || cat === 'int' || cat === 'seat' ? 0.5 : cat ? 0.28 : 0.55; }
+      if (isSel && !ud.sr) { m.material.emissive.copy(ud.sc); m.material.emissiveIntensity = cat === 'door' || cat === 'int' || cat === 'seat' ? 0.5 : cat ? 0.28 : 0.55; }
       else if (sensorGlow) { m.material.emissive.copy(ud.sc); m.material.emissiveIntensity = 0.5; }
       else if (inFocus && state.focus && !cat && !sub) { m.material.emissive.copy(ud.sc); m.material.emissiveIntensity = 0.12; }
       else if (ud.kEm && !qmode) { m.material.emissive.copy(ud.kEm); m.material.emissiveIntensity = ud.kEi; }
@@ -590,7 +605,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     tra: { iso: [0.35, 0.6, -1], embrague: { d: [-0.8, 0.5, -0.95], g: 'embrague', pad: 1.2 }, caja: { d: [0.12, 0.32, -1], g: 'caja', pad: 1.12 }, selector: { d: [0.5, 0.9, 1], g: 'selector', pad: 1.5 }, palanca: { d: [-0.9, 0.45, -0.7], g: 'palanca', pad: 1.5 },
       cardan: { d: [0.25, 0.35, -1], g: 'cardan', pad: 1.2 }, dif: { d: [0.55, 0.85, -0.7], g: 'dif', pad: 1.7 }, arriba: [0.002, 1, -0.04], abajo: [0.05, -1, 0.002] },
     ali: { iso: [0.9, 1.0, 1.9], carb: { d: [1, 0.12, 0.2], g: 'carb', pad: 2.3 }, palancas: { d: [-1, 0.5, 0.35], g: 'carb', pad: 2.6 }, estanque: { d: [0.2, 0.5, 1], g: 'estanque', pad: 1.5 }, pedal: { d: [-0.9, 0.5, -0.5], g: 'pedal', pad: 1.3 }, arriba: [0.002, 1, 0.04], abajo: [0.05, -1, 0.002] },
-    ele: { iso: [2.5, 1.7, -3.2], tablero: { d: [-1, 0.22, -0.12], g: 'tablero', pad: 1.5 }, fusibles: { d: [-1, -0.05, -0.32], g: 'fusibles', pad: 3.2 }, chapa: { d: [-0.55, 0.2, 1], g: 'chapa', pad: 5 },
+    ele: { iso: [2.5, 1.7, -3.2], tablero: { d: [-1, 0.22, -0.12], g: 'tablero', pad: 1.5 }, fusibles: { d: [-1, 0.04, -0.20], g: 'fusibles', pad: 1.35 }, chapa: { d: [-0.55, 0.2, 1], g: 'chapa', pad: 5 },
       radio: { d: [-1, 0.08, 0.1], g: 'radio', pad: 1.8 }, puerta: { d: [-0.3, 0.2, 1], g: 'puerta', pad: 1.6 }, antena: { d: [0.75, 0.35, -1], g: 'antena', pad: 1.15 }, bateria: { d: [0.3, 1, -0.6], g: 'bateria', pad: 1.9 },
       motor: { d: [-0.5, 0.45, 1], g: 'motor', pad: 1.15 }, delante: { d: [1, 0.28, -0.42], g: 'delante', pad: 1.12 }, atras: { d: [-1, 0.3, -0.45], g: 'atras', pad: 1.12 } },
     sus: { iso: [2.4, 1.25, -3.1], delantera: { d: [1, -0.13, -0.32], g: 'delantera', pad: 1 }, direccion: { d: [0.55, -0.85, -0.3], g: 'direccion', pad: 2.3 }, volante: { d: [-0.9, 0.75, -0.12], g: 'volante', pad: 2.2 },
@@ -853,7 +868,7 @@ export function createViewer(host, { labelLayer, onSelect, onTick, onBrake, onHe
     debugLoop() { return { d: +camera.position.distanceTo(controls.target).toFixed(4), p: camera.position.toArray().map(v => +v.toFixed(4)), tween: !!tween, raf: !!raf, running: state.running, brk: BR.state.seq, pedalF: BR.state.pedalF, heat: BR.state.heat, v: BR.state.v }; },
     debugIds() { return Object.keys(W.partBoxes); },   // pruebas: piezas que existen en el modelo
     debugBox(id) { const b = W.partBoxes[id]; return b ? [b.min.toArray(), b.max.toArray()] : null; },
-    debugHide(parts = [], lines = true) { const set = new Set(parts); W.meshes.forEach(m => { if (set.has(m.userData.part)) m.visible = false; }); VAN.body.seams.visible = lines; requestRender(); },   // pruebas: esconde piezas y juntas
+    debugHide(parts = [], lines = true) { const set = new Set(parts); W.meshes.forEach(m => { const h = set.has(m.userData.part); if (h && m.visible) { m.visible = false; m.userData.hid = true; } else if (!h && m.userData.hid) { m.visible = true; m.userData.hid = false; } }); VAN.body.seams.visible = lines; requestRender(); },   // pruebas: esconde piezas y juntas
     debugPoke(tol = 0.0005) {   // pruebas: piezas de adentro que asoman por la cara delantera (|z| < 0,56 m, alto 0,6–1,17 m)
       const out = {}, v = new THREE.Vector3(), fp = VAN.body.facePt;
       W.meshes.forEach(m => {

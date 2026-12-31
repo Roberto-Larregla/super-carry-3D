@@ -1,6 +1,6 @@
 // Zona de carga del furgón: escalón detrás de los asientos con su tapa al motor, piso con nervios, cajas de rueda, y tapa y cajón de la batería.
 // Formas y proporciones: láminas 88, 93 y 95 del catálogo del furgón. El escalón parte donde termina el travesaño bajo los asientos (plano del
-// bastidor en el manual), y de ahí al portalón quedan 1,9 m, el largo de carga publicado. Dónde va la tapa de la batería: foto del piso y lámina 93.
+// bastidor en el manual), y de ahí al portalón quedan 1,9 m, el largo de carga publicado; su pie, leído en una foto de un furgón gemelo (±1 cm). Dónde va la tapa de la batería: foto del piso y lámina 93.
 import * as THREE from 'three';
 import { plate, flank, fold, loft, smooth, outward } from './frame3d.js';
 import { DECK, fillet } from './shift3d.js';
@@ -9,8 +9,9 @@ import { PISO } from './geom.js';
 const T = 0.0022, FT = PISO, RH = 0.0060;                        // espesor dibujado de la chapa, cara de arriba del piso y alto de los nervios
 export const EDGE = 0.6455;                                         // orilla del piso frente a las correderas (|z|)
 export const LOAD_Y = FT + RH;                                     // la carga se apoya sobre los nervios
-export const STEP = { x: -0.530, foot: -0.627, open: [-0.197, 0.155], lid: [-0.223, 0.181] };        // borde de arriba, pie, abertura al motor y tapa (|z| desde el centro)
-const KINK = [-0.540, DECK - 0.038];
+export const STEP = { x: -0.530, foot: -0.648, open: [-0.197, 0.155], lid: [-0.223, 0.181] };        // borde de arriba, pie, abertura al motor y tapa (|z| desde el centro)
+const KINK = [-0.545, DECK - 0.038];
+const LIDF = -0.7120;                                               // pie de la tapa: baja más tendida que los paños, porque el distribuidor queda justo debajo
 export const stepX = y => (y > KINK[1] ? STEP.x + (KINK[0] - STEP.x) * (DECK - y) / (DECK - KINK[1]) : KINK[0] + (STEP.foot - KINK[0]) * (KINK[1] - y) / (KINK[1] - FT));   // cara del escalón a la altura y
 export const STEP_N = (() => { const a = [STEP.foot - KINK[0], FT - KINK[1]], L = Math.hypot(...a); return [a[1] / L, -a[0] / L]; })();                                     // hacia dónde mira: atrás y arriba
 
@@ -35,8 +36,8 @@ export function buildFloor(ctx, I) {
   const turn = (m, n) => { m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...n)); return m; };
 
   // ════════ ESCALÓN: dos paños que bajan inclinados de la plataforma de los asientos y siguen un tramo sobre el piso ════════
-  const SP = bend([[-0.498, DECK + T], [STEP.x, DECK + T], KINK, [STEP.foot, FT + T], [-0.806, FT + T]], [0, 0.009, 0.012, 0.012, 0]);
-  const LP = d => bend([[-0.508, DECK + d], [STEP.x - 0.0025, DECK + d], [KINK[0] - 0.0030, KINK[1] + 0.0010], [STEP.foot - 0.0030, FT + d], [-0.762, FT + d]].map((p, i) => (i === 2 || i === 3 ? [p[0] - (d - 2 * T) * 0.9, p[1]] : p)), [0, 0.009, 0.020, 0.086, 0], 9);
+  const SP = bend([[-0.498, DECK + T], [STEP.x, DECK + T], KINK, [-0.5910, FT + T], [-0.806, FT + T]], [0, 0.009, 0.012, 0.060, 0], 9);       // el pie, tendido: así se ve en las fotos de este furgón bajo el asiento (± 5 mm)
+  const LP = d => bend([[-0.508, DECK + d], [STEP.x - 0.0025, DECK + d], [KINK[0] - 0.0030, KINK[1] + 0.0010], [LIDF - 0.0030, FT + d], [-0.762, FT + d]].map((p, i) => (i === 2 || i === 3 ? [p[0] - (d - 2 * T) * 0.9, p[1]] : p)), [0, 0.009, 0.020, 0.086, 0], 9);
   const seat = LP(T), web = [...seat.filter(p => p[0] < -0.537), ...SP.filter(p => p[0] < -0.545 && p[0] > -0.762).reverse()];      // asiento de la tapa: la orilla de cada paño sigue su curva
   for (const [z0, z1, zs] of [[-Z, STEP.open[0] - 0.045, STEP.open[0]], [STEP.open[1] + 0.045, Z, STEP.open[1]]]) {
     const inner = Math.abs(z0) < Math.abs(z1) ? z0 : z1, outer = z0 + z1 - inner, s = Math.sign(outer);
@@ -57,7 +58,8 @@ export function buildFloor(ctx, I) {
     const n = Math.min(...bead.map(r => r.length)), fit = r => { const h = r.length / 2, m = n / 2, half = a => Array.from({ length: m }, (_, k) => { const q = k / (m - 1) * (a.length - 1), i = Math.min(a.length - 2, Math.floor(q)), t = q - i; return a[i].map((v, j) => v + (a[i + 1][j] - v) * t); }); return [...half(r.slice(0, h)), ...half(r.slice(h))]; };
     const B = bead.map(fit), g = loft(B, false), M = B[2].slice(0, n / 2), top = loft([M, M.map(p => [p[0], p[1], 2 * zc - p[2]])], false, true); for (const q of [g, top]) F(smooth(q, 0.6), 'floorp', O, { double: true }); }
   const bolt = (p, n) => { for (const [r, h, seg, d, k] of [[0.0088, 0.0014, 20, 0.0007, 'steel'], [0.0068, 0.0052, 6, 0.0040, 'chrome']]) turn(F(cylY(r, h, seg), k, [p[0] + n[0] * d, p[1] + n[1] * d, p[2]]), [...n, 0]); };
-  for (const z of [L0 + 0.022, L1 - 0.022]) { bolt([stepX(DECK - 0.055) - 0.0037, DECK - 0.055, z], STEP_N); bolt([-0.742, FT + 2 * T, z], [0, 1]); }
+  const lx = KINK[0] + (LIDF - KINK[0]) * (KINK[1] - DECK + 0.055) / (KINK[1] - FT), ln = [LIDF - KINK[0], FT - KINK[1]], ll = Math.hypot(...ln);
+  for (const z of [L0 + 0.022, L1 - 0.022]) { bolt([lx - 0.0022, DECK - 0.055 + 0.0020, z], [ln[1] / ll, -ln[0] / ll]); bolt([-0.742, FT + 2 * T, z], [0, 1]); }
   for (const z of [zc - 0.055, zc + 0.055]) bolt([-0.750, FT + 2 * T, z], [0, 1]);
 
   // ════════ PISO: una sola chapa con nervios, recortada para las ruedas ════════

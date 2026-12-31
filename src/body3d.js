@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
 import { WB, RW, PCD, STUD0 } from './geom.js';
 import { tireGeo } from './tire3d.js';
-import { flank, fold, loft, outward, smooth } from './frame3d.js';
+import { across, flank, fold, loft, outward, smooth } from './frame3d.js';
 
 export const BODY = {
   HW: 0.685,      // medio ancho de los costados bajo la cintura (fotos: 1,34–1,37 m en los extremos; ficha UK: 1,40 m)
@@ -551,7 +551,7 @@ export function buildBody(ctx) {
       const len = x0 + 1.364; SB(rbox(len, 0.012, 0.006, 0.003), 'paint', 'paint', x0 - len / 2, y, 0.002);
     }
     // guardabarros de goma tras la rueda delantera
-    B(rbox(0.008, 0.228, 0.16, 0.01), 'rubber', 'trim', { p: [-0.405, 0.281, s * 0.585] });
+    B(across([[0.5000, 0.3950], [0.5000, 0.2050], [0.5340, 0.1400], [0.6720, 0.1400], [0.6800, 0.1480], [0.6800, 0.3950]].map(([z, y]) => [s * z, y]), -0.4015, -0.4085), 'rubber', 'trim');
     // canaleta del techo
     const gp = []; for (let x = -0.02; x >= -2.16; x -= 0.12) gp.push(onSide(x, 1.662, s, 0.005));
     B(tube(gp, 0.006, false, 48), 'paint', 'paint');
